@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `curve25519-dalek` 5.1.0, past
+  [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620).
+  On its AVX-512 backend, 5.0.0 could miscompute a scalar multiplication
+  on an attacker-chosen point. No QuantumSSH build selects that backend:
+  none sets its `cfg`, `target-cpu=native` or the AVX-512 target
+  features, so 0.3.0 and earlier releases do not run the affected code.
+  The update clears the advisory that `cargo deny` reports.
+
 ## [0.3.0] - 2026-11-27
 
 Account mode, on Linux. Each connection logs in to an account the
