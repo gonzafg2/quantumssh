@@ -166,6 +166,11 @@ the wipe.
 - **If a size stops holding,** because a toolchain or a primitive crate
   makes an operation deeper, the depth test of §5 fails, and the size is
   raised in that PR.
+- **That holds for the architecture CI runs, x86_64.**
+  - x86_64 is also the deeper of the two in the dev profile for every
+    operation but the signature, where the two are within 0.3 %.
+  - A change that deepens only arm64 would pass CI. The Negative
+    consequences list what has no automated check.
 
 ### 4. `zeroize` is unchanged
 
@@ -238,6 +243,10 @@ ADR-0061's mechanism, applied to three more places.
 - **About 2.5 µs per key exchange,** under 1 % of its work.
 - **aarch64 on Linux has no automated check.** CI runs the tests on
   x86_64, as for ADR-0061. The aarch64 figures are the ones in this ADR.
+- **macOS has no measurement at all.** The release ships
+  `aarch64-apple-darwin`. The probe reads `/proc`, so these tests exist
+  on Linux only, as ADR-0061's do. The wipes run on macOS with the same
+  sizes, but nothing here shows what they reach there.
 
 ### Neutral
 
