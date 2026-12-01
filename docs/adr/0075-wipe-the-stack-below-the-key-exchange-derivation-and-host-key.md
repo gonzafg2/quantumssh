@@ -38,6 +38,7 @@ handle key material, and #286 measured what they leave on the stack.
 | exchange | `K_PQ` | 2/2 | 2/2 | 2/2 | 2/2 |
 | exchange | `K_CL` | 1/2 | 2/2 | 1/2 | 1/2 |
 | exchange | the X25519 secret | 2/2 | 0 | 2/2 | 0 |
+| exchange hash | `K` | 0 | 2/2 | 0 | 2/2 |
 | derive | a derived key | 4/4 | 2/4 | 4/4 | 2/4 |
 | load | both seeds | 4/4 | 4/4 | 4/4 | 4/4 |
 | load | ML-DSA's `K` | 2/2 | 2/2 | 2/2 | 2/2 |
@@ -54,6 +55,11 @@ The ML-KEM seed `m` left nothing in any configuration.
 - **The shared secret and its halves are left after every exchange.**
   `K` is also moved by value between the transport's type-state stages
   (`transport.rs`), a copy the probe cannot see from inside `kex`.
+- **The exchange hash puts `K` through SHA-256 on the stack.** `H` is
+  not a secret, but computing it leaves `K` in the release profile. Today
+  the transport calls `sign` right after it, with no `.await` between
+  them, so `sign`'s wipe would clear it only because of that call
+  order.
 - **The load is one call,** made when the server starts.
 - **A residue after the host key is dropped is an artifact of the
   harness,** which moves the key by value into `drop`. In production the
@@ -66,6 +72,7 @@ are not a cost.
 | Operation | Depth, release | Depth, dev | Time, arm64 release |
 |---|---|---|---|
 | exchange | 32 KiB | 110 KiB | 72 µs |
+| exchange hash | about 1 KiB | 20 KiB | — |
 | derive | 1.2 KiB | 20 KiB | — |
 | sign | 80 KiB | 215 KiB | 310 µs |
 | load | 200 KiB | more than 384 KiB | once |
@@ -80,8 +87,8 @@ profiles.
 
 ## Decision
 
-We will wipe the stack below the key exchange, each key derivation, each
-host-key signature and each host-key load. We will also keep the shared
+We will wipe the stack below the key exchange, the exchange hash, each
+key derivation, each host-key signature and each host-key load. We will also keep the shared
 secret and the host key's signing key on the heap.
 
 ### 1. The shared secret and the signing key live behind a `Box`
@@ -96,15 +103,17 @@ secret and the host key's signing key on the heap.
 
 ### 2. Each operation wipes after its work
 
-`kex::hybrid_exchange`, `kex::derive_key`, `HostKey::sign`,
-`HostKey::from_openssh_pem` and `HostKey::from_seeds` each become a thin
-wrapper, as ADR-0061 §2 does:
+`kex::hybrid_exchange`, `kex::exchange_hash`, `kex::derive_key`,
+`HostKey::sign`, `HostKey::from_openssh_pem` and `HostKey::from_seeds`
+each become a thin wrapper, as ADR-0061 §2 does:
 
 - The wrapper calls an `#[inline(never)]` inner function that does the
   work, then calls `zeroize::zeroize_stack`, then returns the result.
-- The wipe is inside the function, not at its call sites. The exchange
-  and the signature each have two call sites, the first key exchange and
-  the re-key, and a caller cannot forget what it never had to do.
+- The wipe is inside the function, not at its call sites. The exchange,
+  the exchange hash and the signature each have two call sites, the first
+  key exchange and the re-key, and a caller cannot forget what it never
+  had to do. That also holds where one wipe would happen to cover
+  another today: no function relies on the call that follows it.
 - **`host_key::generate_host_key` gets no wipe.** `quantumssh keygen` writes the
   key file and the process exits.
 
@@ -113,6 +122,7 @@ wrapper, as ADR-0061 §2 does:
 | Function | Wipe | Dev depth | Release margin |
 |---|---|---|---|
 | `hybrid_exchange` | 128 KiB | 110 KiB | 4× |
+| `exchange_hash` | 32 KiB | 20 KiB | about 30× |
 | `derive_key` | 32 KiB | 20 KiB | about 25× |
 | `HostKey::sign` | 256 KiB | 215 KiB | 3× |
 | `from_openssh_pem`, `from_seeds` | 512 KiB | more than 384 KiB | 2.5× |
@@ -121,10 +131,11 @@ wrapper, as ADR-0061 §2 does:
   profiles, as ADR-0061's do, and the dev profile goes deeper. One size
   per function covers both, rather than two sizes that each have to stay
   right.
-- **What it costs.** About 0.7 µs for the exchange, 1 µs for its six
-  derivations and 1.3 µs for the signature: about 3 µs per key exchange
-  against about 380 µs of work, under 1 %. The load adds about 2.7 µs,
-  once.
+- **What it costs.** About 0.7 µs for the exchange, 0.2 µs for the
+  exchange hash, 0.7 µs for the four derivations (the encryption key and
+  IV of each direction; AEAD derives no MAC key) and 1.3 µs for the
+  signature. That is about 3 µs per key exchange against about 380 µs of
+  work, under 1 %. The load adds about 2.7 µs, once.
 - **Room for the wipe.** Every call runs on a thread with at least
   2 MiB of stack: the main thread, a tokio worker, or a test thread.
 - **If a size stops holding,** because a toolchain or a primitive crate
@@ -145,6 +156,8 @@ and read the stack of their own thread through `/proc`.
   `K`, `K_PQ`, `K_CL`, the X25519 secret raw or clamped, or `m`. The
   test supplies the randomness through `hybrid_exchange_with`, so the
   secrets are values it knows.
+- **The exchange hash leaves nothing:** no chunk of `K`, raw or
+  word-swapped.
 - **The derivation leaves nothing:** no chunk of the derived key, raw or
   word-swapped.
 - **The host key leaves nothing:**
@@ -175,14 +188,15 @@ ADR-0061's mechanism, applied to three more places.
 
 ### Positive
 
-- **Every measured case is cleared.** The key exchange, the key
-  derivation and the host key stop leaving their secrets on the stack,
-  on both architectures and in both profiles.
+- **Every measured case is cleared.** The key exchange, the exchange
+  hash, the key derivation and the host key stop leaving their secrets on
+  the stack, on both architectures and in both profiles.
 - **ML-DSA's `K` no longer stays on a worker thread's stack** after each
   key exchange.
 - **Threat model §4.3 can close #286's part.** It keeps only what no
   wipe reaches.
-- **No dependency, no `unsafe`,** and two files.
+- **No dependency, no `unsafe`,** and three source files: `kex.rs`,
+  `host_key.rs` and `transport.rs`.
 
 ### Negative
 
@@ -209,7 +223,7 @@ mitigation needs no `unsafe` and no dependency.
 
 ### Alternative 2: wipe at the call sites in the transport
 
-Rejected, as in ADR-0061: four call sites, each a place to forget, and
+Rejected, as in ADR-0061: eight call sites, each a place to forget, and
 tests and fuzz targets call these functions too.
 
 ### Alternative 3: one wipe at the end of the whole key exchange
