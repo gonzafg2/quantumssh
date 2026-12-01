@@ -1,7 +1,7 @@
 # ADR 0075: Wipe the stack below the key exchange, the key derivation and the host-key operations
 
-- **Status:** Proposed
-- **Date:** — (set on acceptance; drafted 2026-12-01)
+- **Status:** Accepted
+- **Date:** 2026-12-01 (accepted with the implementing PR, [#323](https://github.com/gonzafg2/quantumssh/pull/323); drafted 2026-12-01)
 - **Deciders:** Project lead
 - **Related:**
   - [#286](https://github.com/gonzafg2/quantumssh/issues/286), which tracks the measurement this ADR acts on. The measurement and the harness are on branch `measure/stack-residue-286`, and its results are in #286.
