@@ -48,6 +48,7 @@ handle key material, and #286 measured what they leave on the stack.
 | exchange | the X25519 secret | 2/2 | 0 | 2/2 | 0 |
 | exchange hash | `K` | 0 | 2/2 | 0 | 2/2 |
 | derive | a derived key | 4/4 | 2/4 | 4/4 | 2/4 |
+| derive | `K` | 0 | 0 | 0 | 0 |
 | load | both seeds | 4/4 | 4/4 | 4/4 | 4/4 |
 | load | ML-DSA's `K` | 2/2 | 2/2 | 2/2 | 2/2 |
 | sign | ML-DSA's `K` | 2/2 | 2/2 | 2/2 | 2/2 |
@@ -188,7 +189,10 @@ Each check counts the three forms of the Context.
   of `K`, `K_PQ`, `K_CL`, the X25519 secret raw or clamped, or `m`. The
   test supplies the randomness, so the secrets are values it knows.
 - **The exchange hash leaves nothing:** no chunk of `K`.
-- **The derivation leaves nothing:** no chunk of the derived key.
+- **The derivation leaves nothing:** no chunk of `K` or of the derived
+  key. `K` left nothing there before the wipe either. The test still
+  checks it, because the derivation hashes `K` as the exchange hash
+  does.
 - **The host key leaves nothing:**
   - after `from_seeds`, after `from_openssh_pem` and after `sign`, no
     chunk of the seeds, of Ed25519's expanded halves, or of ML-DSA's
