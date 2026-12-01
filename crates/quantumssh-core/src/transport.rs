@@ -113,7 +113,9 @@ pub struct HybridInit {
 /// Stage 3: the only acceptable packet is `SSH_MSG_NEWKEYS`.
 pub struct NewKeys {
     negotiated: Negotiated,
-    shared_secret: Zeroizing<[u8; 32]>,
+    /// `K`, boxed so that moving the stage copies a pointer, not `K`
+    /// (ADR-0075 §1).
+    shared_secret: Box<Zeroizing<[u8; 32]>>,
     /// `H` — also the session identifier (RFC 4253 §7.2). Derived
     /// with `K` as input, so it gets the same erase-on-drop handling
     /// as the secret itself (threat model §4.3).

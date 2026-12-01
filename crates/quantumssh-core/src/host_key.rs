@@ -35,6 +35,21 @@ const CHECK_LEN: usize = 4;
 /// OpenSSH wraps the PEM body at 70 columns.
 const PEM_LINE: usize = 70;
 
+// Bytes of stack wiped below each host-key operation (ADR-0075 §3): the
+// smallest power of two at or above the operation's deepest dev-profile
+// depth, measured on arm64 and x86_64. The tests of
+// `tests::stack_residue` fail if an operation outgrows its wipe.
+//
+// The wipe is `zeroize::zeroize_stack`, called from the frame that
+// called the work. That work must run in an `#[inline(never)]`
+// function, or the wipe covers the wrong region (ADR-0061 §2).
+
+/// Below loading a key: 518 KiB deep in the dev profile. It runs once,
+/// on the main thread.
+const LOAD_WIPE_BYTES: usize = 1024 * 1024;
+/// Below each signature: 210 KiB deep in the dev profile.
+const SIGN_WIPE_BYTES: usize = 256 * 1024;
+
 /// Errors loading or using a host key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostKeyError {
@@ -70,7 +85,9 @@ impl std::error::Error for HostKeyError {}
 /// A loaded composite host key. Both signing halves zeroize on drop
 /// (RFC-0012 §Key material).
 pub struct HostKey {
-    signing: SigningKey,
+    /// Boxed, so that building or moving a key copies a pointer, not
+    /// the expanded private key (ADR-0075 §1).
+    signing: Box<SigningKey>,
 }
 
 impl std::fmt::Debug for HostKey {
@@ -94,6 +111,14 @@ impl HostKey {
     /// [`HostKeyError::Inconsistent`] when check bytes or the embedded
     /// public key disagree with the seeds.
     pub fn from_openssh_pem(pem: &str) -> Result<Self, HostKeyError> {
+        let key = Self::from_openssh_pem_unwiped(pem);
+        zeroize::zeroize_stack::<LOAD_WIPE_BYTES>();
+        key
+    }
+
+    /// [`HostKey::from_openssh_pem`] without the stack wipe.
+    #[inline(never)]
+    fn from_openssh_pem_unwiped(pem: &str) -> Result<Self, HostKeyError> {
         // Zeroizing: the base64 body encodes the private-seed container;
         // erase it on drop like the decoded `raw` below (threat model §4.3).
         let body = Zeroizing::new(
@@ -150,7 +175,7 @@ impl HostKey {
         let seeds = Zeroizing::new(
             <[u8; SEEDS_LEN]>::try_from(seeds).map_err(|_| HostKeyError::Unsupported)?,
         );
-        let signing = SigningKey::from_seeds(&seeds);
+        let signing = Box::new(SigningKey::from_seeds(&seeds));
         // Cross-check: the file's public key must match the seeds.
         if signing.public_key().as_slice() != public {
             return Err(HostKeyError::Inconsistent);
@@ -170,8 +195,16 @@ impl HostKey {
     /// [`HostKey::from_openssh_pem`].
     #[must_use]
     pub fn from_seeds(seeds: &[u8; 64]) -> Self {
+        let key = Self::from_seeds_unwiped(seeds);
+        zeroize::zeroize_stack::<LOAD_WIPE_BYTES>();
+        key
+    }
+
+    /// [`HostKey::from_seeds`] without the stack wipe.
+    #[inline(never)]
+    fn from_seeds_unwiped(seeds: &[u8; 64]) -> Self {
         Self {
-            signing: SigningKey::from_seeds(seeds),
+            signing: Box::new(SigningKey::from_seeds(seeds)),
         }
     }
 
@@ -194,6 +227,14 @@ impl HostKey {
     /// [`HostKeyError::Sign`] when the OS RNG fails; the caller fails
     /// the key exchange closed (ADR-0035 §3).
     pub fn sign(&self, data: &[u8]) -> Result<Vec<u8>, HostKeyError> {
+        let signature = self.sign_unwiped(data);
+        zeroize::zeroize_stack::<SIGN_WIPE_BYTES>();
+        signature
+    }
+
+    /// [`HostKey::sign`] without the stack wipe.
+    #[inline(never)]
+    fn sign_unwiped(&self, data: &[u8]) -> Result<Vec<u8>, HostKeyError> {
         let signature = self.signing.sign(data).map_err(|_| HostKeyError::Sign)?;
         let mut w = Writer::new();
         w.put_string(ALGORITHM.as_bytes());
@@ -266,7 +307,7 @@ pub(crate) fn generate_host_key_with(
     let seeds: &[u8; SEEDS_LEN] = seeds.try_into().expect("split at SEEDS_LEN");
     let check = u32::from_be_bytes(check.try_into().expect("CHECK_LEN bytes"));
     let key = HostKey {
-        signing: SigningKey::from_seeds(seeds),
+        signing: Box::new(SigningKey::from_seeds(seeds)),
     };
     let public_blob = key.public_key_blob();
 
@@ -687,5 +728,156 @@ mod tests {
         assert!(debug.contains("SHA256:"));
         // The seed bytes must not appear (hex of 0x03 repeated).
         assert!(!debug.contains("3, 3, 3"));
+    }
+
+    /// ADR-0075 §5: loading the host key and signing with it leave no
+    /// secret on the stack, and each wipe covers its operation.
+    ///
+    /// Linux only: the probe, `crate::stack_probe`, reads this thread's
+    /// stack through `/proc`.
+    #[cfg(target_os = "linux")]
+    mod stack_residue {
+        use std::hint::black_box;
+
+        use sha2::Sha512;
+
+        use super::*;
+        use crate::stack_probe::{
+            assert_none_left, deep, depth_of, heap_bytes, on_a_deep_stack, scrub,
+        };
+
+        /// The host key's secrets, computed on another thread so that
+        /// none of them is on this thread's stack.
+        struct Secrets {
+            /// `mldsa_seed ‖ ed25519_seed`.
+            seeds: Vec<u8>,
+            /// The key file that holds `seeds`.
+            pem: String,
+            /// SHA-512 of the Ed25519 seed: its lower half, raw and
+            /// clamped, is the scalar, and its upper half the prefix.
+            ed_lower: Vec<u8>,
+            ed_lower_clamped: Vec<u8>,
+            ed_prefix: Vec<u8>,
+            /// ML-DSA's `K`, part of its expanded private key.
+            mldsa_k: Vec<u8>,
+        }
+
+        impl Secrets {
+            fn all(&self) -> [(&str, &[u8]); 5] {
+                [
+                    ("the seeds", &self.seeds),
+                    ("the Ed25519 scalar", &self.ed_lower),
+                    ("the clamped Ed25519 scalar", &self.ed_lower_clamped),
+                    ("the Ed25519 prefix", &self.ed_prefix),
+                    ("ML-DSA's K", &self.mldsa_k),
+                ]
+            }
+
+            fn seeds(&self) -> [u8; SEEDS_LEN] {
+                self.seeds.as_slice().try_into().expect("the seeds")
+            }
+        }
+
+        fn secrets() -> Secrets {
+            std::thread::spawn(|| {
+                let seeds = heap_bytes(SEEDS_LEN, 131);
+                let h = Sha512::digest(&seeds[32..]);
+                let ed_lower = h[..32].to_vec();
+                let mut ed_lower_clamped = ed_lower.clone();
+                ed_lower_clamped[0] &= 0b1111_1000;
+                ed_lower_clamped[31] &= 0b0111_1111;
+                ed_lower_clamped[31] |= 0b0100_0000;
+                let mldsa = ml_dsa::SigningKey::<ml_dsa::MlDsa44>::from_seed(
+                    &ml_dsa::Seed::try_from(&seeds[..32]).expect("32 bytes"),
+                );
+                // The private-key encoding, `rho ‖ K ‖ tr ‖ …` (FIPS 204
+                // §7.2), read here only to name `K`.
+                #[allow(deprecated)]
+                let expanded = mldsa.expanded_key().to_expanded();
+                let file_seeds = seeds.clone();
+                let pem = generate_host_key_with(|draw| {
+                    draw[..SEEDS_LEN].copy_from_slice(&file_seeds);
+                    draw[SEEDS_LEN..].copy_from_slice(&[1, 2, 3, 4]);
+                    Ok(())
+                })
+                .expect("a key file")
+                .private_pem
+                .to_string();
+                Secrets {
+                    seeds,
+                    pem,
+                    ed_lower,
+                    ed_lower_clamped,
+                    ed_prefix: h[32..].to_vec(),
+                    mldsa_k: expanded[32..64].to_vec(),
+                }
+            })
+            .join()
+            .expect("the thread that computes the secrets")
+        }
+
+        #[test]
+        fn loading_leaves_no_secret_on_the_stack() {
+            let s = secrets();
+            let seeds = s.seeds();
+            scrub();
+            assert_none_left("computing the secrets", &s.all());
+            let from_seeds = deep(|| HostKey::from_seeds(&seeds));
+            assert_none_left("from_seeds", &s.all());
+            scrub();
+            let from_pem = deep(|| HostKey::from_openssh_pem(&s.pem).expect("the key file"));
+            assert_none_left("from_openssh_pem", &s.all());
+            assert_eq!(
+                from_pem.public_key_blob(),
+                from_seeds.public_key_blob(),
+                "the key file does not hold the test's seeds"
+            );
+        }
+
+        #[test]
+        fn signing_leaves_no_secret_on_the_stack() {
+            let s = secrets();
+            let key = HostKey::from_seeds(&s.seeds());
+            let data = heap_bytes(32, 7);
+            scrub();
+            assert_none_left("loading the key", &s.all());
+            let signature = deep(|| key.sign(&data).expect("a signature"));
+            assert_none_left("sign", &s.all());
+            black_box(signature);
+        }
+
+        #[test]
+        fn each_wipe_covers_its_operation() {
+            on_a_deep_stack(|| {
+                let s = secrets();
+                let seeds = s.seeds();
+                let key = HostKey::from_seeds(&seeds);
+                let data = heap_bytes(32, 7);
+                for (name, depth, wipe) in [
+                    (
+                        "from_seeds",
+                        depth_of(|| HostKey::from_seeds_unwiped(&seeds)),
+                        LOAD_WIPE_BYTES,
+                    ),
+                    (
+                        "from_openssh_pem",
+                        depth_of(|| {
+                            HostKey::from_openssh_pem_unwiped(&s.pem).expect("the key file")
+                        }),
+                        LOAD_WIPE_BYTES,
+                    ),
+                    (
+                        "sign",
+                        depth_of(|| key.sign_unwiped(&data).expect("a signature")),
+                        SIGN_WIPE_BYTES,
+                    ),
+                ] {
+                    assert!(
+                        depth <= wipe,
+                        "{name} reaches {depth} bytes deep, past its {wipe}-byte wipe"
+                    );
+                }
+            });
+        }
     }
 }

@@ -666,126 +666,12 @@ mod tests {
 
     /// ADR-0061 §5: no cipher operation leaves a key on the stack.
     ///
-    /// Linux only: the probe reads this thread's stack through `/proc`.
-    /// Each operation runs under a padding frame and one caller frame,
-    /// as in the ADR's measurement. The probe's own calls then do not
-    /// overwrite what it looks for, and a copy left in the caller's
-    /// frame stays visible.
+    /// Linux only: the probe, `crate::stack_probe`, reads this thread's
+    /// stack through `/proc`.
     #[cfg(target_os = "linux")]
     mod stack_residue {
-        use std::hint::black_box;
-        use std::io::{Read, Seek, SeekFrom};
-
         use super::super::{AES256_GCM, CHACHA20_POLY1305, PacketCipher};
-
-        /// Padding between the probe and the operations it watches.
-        const PAD: usize = 128 * 1024;
-        /// Bytes of stack the probe reads below itself.
-        const WINDOW: usize = 512 * 1024;
-        /// Bytes cleared before each step, so that a count is what
-        /// that one step left.
-        const SCRUB: usize = 64 * 1024;
-
-        /// The `WINDOW` bytes of this thread's stack below the caller,
-        /// cut short where the mapping ends.
-        fn stack_below() -> Vec<u8> {
-            let local = 0u8;
-            let top = std::ptr::from_ref(&local).addr();
-            let maps = std::fs::read_to_string("/proc/self/maps").expect("/proc/self/maps");
-            let floor = maps
-                .lines()
-                .find_map(|line| {
-                    let (lo, hi) = line.split_whitespace().next()?.split_once('-')?;
-                    let lo = usize::from_str_radix(lo, 16).ok()?;
-                    let hi = usize::from_str_radix(hi, 16).ok()?;
-                    (lo..hi).contains(&top).then_some(lo)
-                })
-                .expect("the mapping that holds this stack");
-            let start = top.saturating_sub(WINDOW).max(floor);
-            let mut bytes = vec![0u8; top - start];
-            let mut mem = std::fs::File::open("/proc/self/mem").expect("/proc/self/mem");
-            mem.seek(SeekFrom::Start(
-                u64::try_from(start).expect("a 64-bit address"),
-            ))
-            .expect("seek to the stack");
-            mem.read_exact(&mut bytes).expect("read the stack");
-            bytes
-        }
-
-        /// How many of the 16-byte chunks of `secret` are on the stack
-        /// below the caller.
-        fn found(secret: &[u8]) -> usize {
-            let stack = stack_below();
-            secret
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .filter(|chunk| stack.windows(16).any(|window| window == chunk.as_slice()))
-                .count()
-        }
-
-        /// One caller frame of its own, below the padding.
-        #[inline(never)]
-        fn stage<R>(f: impl FnOnce() -> R) -> R {
-            f()
-        }
-
-        /// Runs `f` under `PAD` bytes of padding and one caller frame.
-        // The padding is the point: it keeps the probe's own calls
-        // away from the frames under test.
-        #[allow(clippy::large_stack_arrays)]
-        #[inline(never)]
-        fn deep<R>(f: impl FnOnce() -> R) -> R {
-            let pad = [0u8; PAD];
-            black_box(&pad);
-            let result = stage(f);
-            black_box(&pad);
-            result
-        }
-
-        /// Clears the region the operations run in.
-        fn scrub() {
-            deep(zeroize::zeroize_stack::<SCRUB>);
-        }
-
-        /// Bytes that exist on the heap alone: built one at a time,
-        /// never as a 16-byte chunk on this stack.
-        fn heap_bytes(len: usize, offset: u8) -> Vec<u8> {
-            (0..len)
-                .map(|i| {
-                    let i = u8::try_from(i % 251).expect("below 251");
-                    black_box(i.wrapping_mul(37).wrapping_add(offset))
-                })
-                .collect()
-        }
-
-        #[inline(never)]
-        fn plant(secret: &[u8]) {
-            let mut copy = [0u8; 64];
-            copy.copy_from_slice(secret);
-            black_box(&mut copy);
-        }
-
-        /// The control: without it, a probe that had stopped seeing
-        /// anything would pass every other test here.
-        #[test]
-        fn the_probe_sees_a_planted_secret() {
-            let secret = heap_bytes(64, 91);
-            scrub();
-            assert_eq!(
-                found(&secret),
-                0,
-                "the secret is on the stack before it is planted"
-            );
-            deep(|| plant(&secret));
-            assert_eq!(
-                found(&secret),
-                4,
-                "the probe does not see the stack below it"
-            );
-            scrub();
-            assert_eq!(found(&secret), 0, "the scrub left the planted secret");
-        }
+        use crate::stack_probe::{deep, found, heap_bytes, scrub};
 
         /// Runs every operation of the cipher `name` and requires that
         /// none leaves a chunk of `key` on the stack.

@@ -16,6 +16,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   none sets its `cfg`, `target-cpu=native` or the AVX-512 target
   features, so 0.3.0 and earlier releases do not run the affected code.
   The update clears the advisory that `cargo deny` reports.
+- The key exchange, the key derivation and the host key wipe the stack
+  below each operation
+  ([ADR-0075](docs/adr/0075-wipe-the-stack-below-the-key-exchange-derivation-and-host-key.md)).
+  Before, they left secrets there:
+  - every key exchange, the shared secret and both of its halves, and
+    part of the session keys;
+  - every signature, ML-DSA's `K`, part of the host key's private key;
+  - loading the host key, its seeds.
+
+  What changed:
+  - `zeroize::zeroize_stack` clears 128 KiB after the exchange, 32 KiB
+    after the exchange hash and each derivation, 256 KiB after each
+    signature, and 1 MiB after loading the key, once.
+  - The shared secret and the signing key live behind a `Box`, so moving
+    them copies no secret.
+  - Linux tests read the stack after each operation and fail if a secret
+    is left there. Other tests fail if an operation reaches deeper than
+    its wipe. CI runs both, by name, in the dev and the release profile
+    (#286).
 
 ## [0.3.0] - 2026-11-27
 

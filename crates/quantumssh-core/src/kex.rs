@@ -650,6 +650,22 @@ pub const CLIENT_INIT_LEN: usize = MLKEM_EK_LEN + X25519_LEN;
 /// `S_REPLY`: server's concatenated `CT_PQ ‖ PK_CL` (RFC 10042 §2.1).
 pub const SERVER_REPLY_LEN: usize = MLKEM_CT_LEN + X25519_LEN;
 
+// Bytes of stack wiped below each operation (ADR-0075 §3): the
+// smallest power of two at or above the operation's deepest dev-profile
+// depth, measured on arm64 and x86_64. The tests of
+// `tests::stack_residue` fail if an operation outgrows its wipe.
+//
+// The wipe is `zeroize::zeroize_stack`, called from the frame that
+// called the work. That work must run in an `#[inline(never)]`
+// function, or the wipe covers the wrong region (ADR-0061 §2).
+
+/// Below the hybrid exchange: 107 KiB deep in the dev profile.
+const EXCHANGE_WIPE_BYTES: usize = 128 * 1024;
+/// Below the exchange hash: 19 KiB deep in the dev profile.
+const HASH_WIPE_BYTES: usize = 32 * 1024;
+/// Below each key derivation: 19 KiB deep in the dev profile.
+const DERIVE_WIPE_BYTES: usize = 32 * 1024;
+
 /// Outcome of the server side of the hybrid exchange.
 pub struct HybridOutcome {
     /// `CT_PQ ‖ S_CL` — sent back in `SSH_MSG_KEX_HYBRID_REPLY`.
@@ -657,7 +673,10 @@ pub struct HybridOutcome {
     /// `K = SHA-256(K_PQ ‖ K_CL)` — RFC 10042 §2.5 encodes the combined
     /// secret as a **fixed-length byte string**, not an mpint
     /// (the encoding ADR-0019 mandates an explicit test for).
-    pub shared_secret: Zeroizing<[u8; 32]>,
+    ///
+    /// Boxed, so that moving the outcome copies a pointer, not `K`
+    /// (ADR-0075 §1).
+    pub shared_secret: Box<Zeroizing<[u8; 32]>>,
 }
 
 impl std::fmt::Debug for HybridOutcome {
@@ -688,7 +707,21 @@ pub fn hybrid_exchange(client_init: &[u8]) -> Result<HybridOutcome, KexError> {
 /// [`hybrid_exchange`] drawing its randomness from `fill`: the
 /// encapsulation seed `m` first, then the X25519 secret. Only the
 /// known-answer tests pass anything but `getrandom::fill`.
+///
+/// It is the exchange's one body, so the wipe below it runs on every
+/// path (ADR-0075 §2).
 fn hybrid_exchange_with(
+    client_init: &[u8],
+    fill: impl FnMut(&mut [u8]) -> Result<(), getrandom::Error>,
+) -> Result<HybridOutcome, KexError> {
+    let outcome = exchange_unwiped(client_init, fill);
+    zeroize::zeroize_stack::<EXCHANGE_WIPE_BYTES>();
+    outcome
+}
+
+/// [`hybrid_exchange_with`] without the stack wipe.
+#[inline(never)]
+fn exchange_unwiped(
     client_init: &[u8],
     mut fill: impl FnMut(&mut [u8]) -> Result<(), getrandom::Error>,
 ) -> Result<HybridOutcome, KexError> {
@@ -738,7 +771,7 @@ fn hybrid_exchange_with(
     }
 
     hasher.update(k_cl.as_bytes());
-    let shared_secret = Zeroizing::new(hasher.finalize().into());
+    let shared_secret = Box::new(Zeroizing::new(hasher.finalize().into()));
 
     let mut server_reply = Vec::with_capacity(SERVER_REPLY_LEN);
     server_reply.extend_from_slice(ct.as_slice());
@@ -786,6 +819,14 @@ impl std::fmt::Debug for ExchangeHashInputs<'_> {
 /// (unlike classical DH's mpint).
 #[must_use]
 pub fn exchange_hash(inputs: &ExchangeHashInputs<'_>) -> [u8; 32] {
+    let h = exchange_hash_unwiped(inputs);
+    zeroize::zeroize_stack::<HASH_WIPE_BYTES>();
+    h
+}
+
+/// [`exchange_hash`] without the stack wipe.
+#[inline(never)]
+fn exchange_hash_unwiped(inputs: &ExchangeHashInputs<'_>) -> [u8; 32] {
     let mut w = Writer::new();
     w.put_string(inputs.client_id);
     w.put_string(inputs.server_id);
@@ -808,6 +849,20 @@ pub fn exchange_hash(inputs: &ExchangeHashInputs<'_>) -> [u8; 32] {
 /// (`K2 = HASH(K ‖ H ‖ K1)`, …) until `needed` bytes are available.
 #[must_use]
 pub fn derive_key(
+    shared_secret: &[u8; 32],
+    exchange_hash: &[u8; 32],
+    letter: u8,
+    session_id: &[u8; 32],
+    needed: usize,
+) -> Zeroizing<Vec<u8>> {
+    let out = derive_key_unwiped(shared_secret, exchange_hash, letter, session_id, needed);
+    zeroize::zeroize_stack::<DERIVE_WIPE_BYTES>();
+    out
+}
+
+/// [`derive_key`] without the stack wipe.
+#[inline(never)]
+fn derive_key_unwiped(
     shared_secret: &[u8; 32],
     exchange_hash: &[u8; 32],
     letter: u8,
@@ -1070,7 +1125,7 @@ mod hybrid_tests {
         h.update(k_pq.as_slice());
         h.update(k_cl.as_bytes());
         let client_k: [u8; 32] = h.finalize().into();
-        assert_eq!(*outcome.shared_secret, client_k);
+        assert_eq!(**outcome.shared_secret, client_k);
     }
 
     #[test]
@@ -1223,5 +1278,188 @@ mod hybrid_tests {
             *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap();
         }
         out
+    }
+
+    /// ADR-0075 §5: the key exchange, the exchange hash and the key
+    /// derivation leave no secret on the stack, and each wipe covers its
+    /// operation.
+    ///
+    /// Linux only: the probe, `crate::stack_probe`, reads this thread's
+    /// stack through `/proc`.
+    #[cfg(target_os = "linux")]
+    mod stack_residue {
+        use std::hint::black_box;
+
+        use super::*;
+        use crate::stack_probe::{
+            assert_none_left, deep, depth_of, heap_bytes, on_a_deep_stack, scrub,
+        };
+
+        /// The secrets of one exchange, computed on another thread so
+        /// that none of them is on this thread's stack.
+        struct Secrets {
+            client_init: Vec<u8>,
+            /// The encapsulation seed: the exchange's first draw.
+            m: Vec<u8>,
+            /// The X25519 secret: the second draw.
+            x: Vec<u8>,
+            x_clamped: Vec<u8>,
+            k_pq: Vec<u8>,
+            k_cl: Vec<u8>,
+            k: Vec<u8>,
+        }
+
+        impl Secrets {
+            fn of_the_exchange(&self) -> [(&str, &[u8]); 6] {
+                [
+                    ("K", &self.k),
+                    ("K_PQ", &self.k_pq),
+                    ("K_CL", &self.k_cl),
+                    ("the X25519 secret", &self.x),
+                    ("the clamped X25519 secret", &self.x_clamped),
+                    ("m", &self.m),
+                ]
+            }
+
+            fn k(&self) -> [u8; 32] {
+                self.k.as_slice().try_into().expect("32 bytes")
+            }
+
+            /// The exchange's randomness: `m`, then the X25519 secret.
+            fn draws(&self) -> impl FnMut(&mut [u8]) -> Result<(), getrandom::Error> + use<> {
+                let mut draws = [self.m.clone(), self.x.clone()].into_iter();
+                move |dest| {
+                    dest.copy_from_slice(&draws.next().expect("two draws"));
+                    Ok(())
+                }
+            }
+        }
+
+        fn secrets() -> Secrets {
+            std::thread::spawn(|| {
+                let seed = ml_kem::Seed::try_from(&heap_bytes(64, 17)[..]).expect("64 bytes");
+                let (_dk, ek) = MlKem768::from_seed(&seed);
+                let client = X25519Secret::from(
+                    <[u8; 32]>::try_from(&heap_bytes(32, 29)[..]).expect("32 bytes"),
+                );
+                let mut client_init = ek.to_bytes().to_vec();
+                client_init.extend_from_slice(X25519Public::from(&client).as_bytes());
+                let m = heap_bytes(32, 53);
+                let x = heap_bytes(32, 97);
+                let mut x_clamped = x.clone();
+                x_clamped[0] &= 0b1111_1000;
+                x_clamped[31] &= 0b0111_1111;
+                x_clamped[31] |= 0b0100_0000;
+                let (_ct, k_pq) =
+                    ek.encapsulate_deterministic(&B32::try_from(&m[..]).expect("32 bytes"));
+                let server = X25519Secret::from(<[u8; 32]>::try_from(&x[..]).expect("32 bytes"));
+                let k_cl = server.diffie_hellman(&X25519Public::from(&client));
+                let mut h = Sha256::new();
+                h.update(k_pq.as_slice());
+                h.update(k_cl.as_bytes());
+                Secrets {
+                    client_init,
+                    m,
+                    x,
+                    x_clamped,
+                    k_pq: k_pq.to_vec(),
+                    k_cl: k_cl.as_bytes().to_vec(),
+                    k: h.finalize().to_vec(),
+                }
+            })
+            .join()
+            .expect("the thread that computes the secrets")
+        }
+
+        fn hash_inputs<'a>(
+            s: &'a Secrets,
+            blob: &'a [u8],
+            k: &'a [u8; 32],
+        ) -> ExchangeHashInputs<'a> {
+            ExchangeHashInputs {
+                client_id: b"SSH-2.0-OpenSSH_10.6",
+                server_id: b"SSH-2.0-quantumssh",
+                client_kexinit: blob,
+                server_kexinit: blob,
+                host_key_blob: blob,
+                client_init: &s.client_init,
+                server_reply: blob,
+                shared_secret: k,
+            }
+        }
+
+        #[test]
+        fn the_exchange_leaves_no_secret_on_the_stack() {
+            let s = secrets();
+            let draws = s.draws();
+            scrub();
+            assert_none_left("computing the secrets", &s.of_the_exchange());
+            let outcome =
+                deep(|| hybrid_exchange_with(&s.client_init, draws).expect("the exchange"));
+            assert_none_left("hybrid_exchange_with", &s.of_the_exchange());
+            assert_eq!(
+                outcome.shared_secret.as_slice(),
+                s.k.as_slice(),
+                "the exchange did not use the test's draws"
+            );
+        }
+
+        #[test]
+        fn the_exchange_hash_leaves_no_secret_on_the_stack() {
+            let s = secrets();
+            let blob = heap_bytes(80, 5);
+            let k = s.k();
+            scrub();
+            assert_none_left("computing the secrets", &[("K", &s.k)]);
+            let h = deep(|| exchange_hash(&hash_inputs(&s, &blob, &k)));
+            assert_none_left("exchange_hash", &[("K", &s.k)]);
+            black_box(h);
+        }
+
+        #[test]
+        fn the_derivation_leaves_no_secret_on_the_stack() {
+            let s = secrets();
+            let k = s.k();
+            let h: [u8; 32] = heap_bytes(32, 7).try_into().expect("32 bytes");
+            let session_id: [u8; 32] = heap_bytes(32, 13).try_into().expect("32 bytes");
+            scrub();
+            assert_none_left("computing the secrets", &[("K", &s.k)]);
+            let key = deep(|| derive_key(&k, &h, b'C', &session_id, 64));
+            assert_none_left("derive_key", &[("K", &s.k), ("the derived key", &key)]);
+        }
+
+        #[test]
+        fn each_wipe_covers_its_operation() {
+            on_a_deep_stack(|| {
+                let s = secrets();
+                let blob = heap_bytes(80, 5);
+                let k = s.k();
+                let id: [u8; 32] = heap_bytes(32, 7).try_into().expect("32 bytes");
+                for (name, depth, wipe) in [
+                    (
+                        "the exchange",
+                        depth_of(|| {
+                            exchange_unwiped(&s.client_init, s.draws()).expect("the exchange")
+                        }),
+                        EXCHANGE_WIPE_BYTES,
+                    ),
+                    (
+                        "the exchange hash",
+                        depth_of(|| exchange_hash_unwiped(&hash_inputs(&s, &blob, &k))),
+                        HASH_WIPE_BYTES,
+                    ),
+                    (
+                        "a derivation",
+                        depth_of(|| derive_key_unwiped(&k, &id, b'C', &id, 64)),
+                        DERIVE_WIPE_BYTES,
+                    ),
+                ] {
+                    assert!(
+                        depth <= wipe,
+                        "{name} reaches {depth} bytes deep, past its {wipe}-byte wipe"
+                    );
+                }
+            });
+        }
     }
 }

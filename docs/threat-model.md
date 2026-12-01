@@ -654,10 +654,13 @@ it works. Both transport ciphers left session keys or the AES key
 schedule there, so each of their operations now wipes the stack
 below it
 ([ADR-0061](adr/0061-wipe-the-stack-below-the-transport-ciphers.md)).
-That wipe is best effort too: it clears a region of the stack, not
-registers. Nothing wipes after the key exchange, the host-key
-signature or the key derivation, which have not been measured
-([#286](https://github.com/gonzafg2/quantumssh/issues/286)).
+The key exchange, the exchange hash, the key derivation, and loading
+and signing with the host key left the shared secret, derived keys and
+the host key's private key there too. Each now wipes the stack below
+it in the same way
+([ADR-0075](adr/0075-wipe-the-stack-below-the-key-exchange-derivation-and-host-key.md)).
+These wipes are best effort too: each clears a region of the stack,
+not registers, and the tests that bind them run on Linux only.
 Operators who
 require memory-confidentiality against an attacker with paging-
 file access must additionally configure `mlockall`/equivalent or

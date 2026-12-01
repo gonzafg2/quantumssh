@@ -32,5 +32,8 @@ pub mod pty;
 pub mod server;
 pub mod session_helper;
 pub mod sftp;
+// The residue tests' probe reads /proc (ADR-0061 §5, ADR-0075 §5).
+#[cfg(all(test, target_os = "linux"))]
+mod stack_probe;
 pub mod transport;
 pub mod wire;
