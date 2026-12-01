@@ -25,8 +25,16 @@ handle key material, and #286 measured what they leave on the stack.
 - **No pollution:** the stack is cleared before each step, and every
   reference value is computed on another thread.
 - **What counts:** a chunk counts when 16 contiguous bytes of a value are
-  on the stack, raw or with each 32-bit word byte-swapped, which is how
-  SHA-2's message schedule holds its input.
+  on the stack in one of three forms:
+  - raw;
+  - with each 32-bit word byte-swapped, as SHA-256's message schedule
+    holds its input;
+  - with each 64-bit word byte-swapped, as SHA-512's does. Ed25519 uses
+    SHA-512.
+
+  The table below counted the first two forms. The third was added in
+  review. Measured then on both architectures and in both profiles, it
+  appears in no case, with the wipes or without them.
 - **Where:** `rust:1.100.1` containers on arm64 natively, and on x86_64
   under emulation, in the dev and the release profile.
 
@@ -109,9 +117,12 @@ also keep the shared secret and the host key's signing key on the heap.
 
 ### 2. Each operation wipes after its work
 
-`kex::hybrid_exchange`, `kex::exchange_hash`, `kex::derive_key`,
+`kex::hybrid_exchange_with`, `kex::exchange_hash`, `kex::derive_key`,
 `HostKey::sign`, `HostKey::from_openssh_pem` and `HostKey::from_seeds`
-each become a thin wrapper, as ADR-0061 §2 does:
+each become a thin wrapper, as ADR-0061 §2 does. `hybrid_exchange_with`
+is the exchange's one body: `kex::hybrid_exchange` calls it with the
+system's randomness, and the tests with their own, so both paths run
+the wipe.
 
 - The wrapper calls an `#[inline(never)]` inner function that does the
   work, then calls `zeroize::zeroize_stack`, then returns the result.
@@ -127,7 +138,7 @@ each become a thin wrapper, as ADR-0061 §2 does:
 
 | Function | Wipe | Dev depth | Dev margin | Release depth | Release margin |
 |---|---|---|---|---|---|
-| `hybrid_exchange` | 128 KiB | 107 KiB | 1.19× | 36 KiB | 3.5× |
+| `hybrid_exchange_with` | 128 KiB | 107 KiB | 1.19× | 36 KiB | 3.5× |
 | `exchange_hash` | 32 KiB | 19 KiB | 1.66× | about 1 KiB | about 33× |
 | `derive_key` | 32 KiB | 19 KiB | 1.64× | 1.2 KiB | about 26× |
 | `HostKey::sign` | 256 KiB | 210 KiB | 1.22× | 79 KiB | 3.2× |
@@ -166,14 +177,13 @@ The tests are built like ADR-0061 §5's. They run on Linux, in safe Rust,
 and read the stack of their own thread through `/proc`.
 
 - **The probe sees.** The planted-value control.
-- **The exchange leaves nothing.** After `hybrid_exchange`, no chunk of
-  `K`, `K_PQ`, `K_CL`, the X25519 secret raw or clamped, or `m`. The
-  test supplies the randomness through `hybrid_exchange_with`, so the
-  secrets are values it knows.
-- **The exchange hash leaves nothing:** no chunk of `K`, raw or
-  word-swapped.
-- **The derivation leaves nothing:** no chunk of the derived key, raw or
-  word-swapped.
+Each check counts the three forms of the Context.
+
+- **The exchange leaves nothing.** After `hybrid_exchange_with`, no chunk
+  of `K`, `K_PQ`, `K_CL`, the X25519 secret raw or clamped, or `m`. The
+  test supplies the randomness, so the secrets are values it knows.
+- **The exchange hash leaves nothing:** no chunk of `K`.
+- **The derivation leaves nothing:** no chunk of the derived key.
 - **The host key leaves nothing:**
   - after `from_seeds`, after `from_openssh_pem` and after `sign`, no
     chunk of the seeds, of Ed25519's expanded halves, or of ML-DSA's
@@ -187,8 +197,11 @@ and read the stack of their own thread through `/proc`.
   reaches deeper than its wrapper's wipe. It runs on a thread with a
   stack large enough to measure the deepest one.
 
-CI's `build (ubuntu-latest)` step that runs ADR-0061's tests runs these
-too, in the dev and the release profile, and fails if they did not run.
+**In CI.** The stack-residue step of the `build (ubuntu-latest)` job
+runs ADR-0061's tests in the release profile, and fails if one of them
+did not run, by name. It runs these the same way. The dev profile sets
+the wipe sizes, so the implementing PR also makes that step run them in
+the dev profile, with the same check by name.
 
 ### 6. What the wipe does not reach
 
