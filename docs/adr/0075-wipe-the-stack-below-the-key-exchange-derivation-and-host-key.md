@@ -65,20 +65,26 @@ The ML-KEM seed `m` left nothing in any configuration.
   harness,** which moves the key by value into `drop`. In production the
   key lives in an `Arc<HostKey>` and is dropped in place.
 
-**How deep the operations go, and what a wipe costs.** Measured on an M4
-Pro in high-performance mode. The x86_64 timings ran under emulation and
-are not a cost.
+**How deep the operations go, and what a wipe costs.**
+
+- **How the depth is measured.** The stack below the caller is zeroed,
+  the operation runs, and the deepest non-zero byte gives its depth. The
+  operation is the prototype's inner function, with no wipe after it:
+  the work each wipe has to cover.
+- **The figures.** The deeper of the two architectures. Times are on an
+  M4 Pro in high-performance mode. The x86_64 timings ran under
+  emulation and are not a cost.
 
 | Operation | Depth, release | Depth, dev | Time, arm64 release |
 |---|---|---|---|
-| exchange | 32 KiB | 110 KiB | 72 µs |
-| exchange hash | about 1 KiB | 20 KiB | — |
-| derive | 1.2 KiB | 20 KiB | — |
-| sign | 80 KiB | 215 KiB | 310 µs |
-| load | 200 KiB | more than 384 KiB | once |
+| exchange | 36 KiB | 107 KiB | 71 µs |
+| exchange hash | about 1 KiB | 19 KiB | — |
+| derive | 1.2 KiB | 19 KiB | — |
+| sign | 79 KiB | 210 KiB | 293 µs |
+| load, from seeds or from a PEM | 240 KiB | 518 KiB | once |
 
-`zeroize::zeroize_stack` costs about 5.3 ns per KiB on arm64: 0.67 µs for
-128 KiB.
+`zeroize::zeroize_stack` costs about 4.4 ns per KiB on arm64: 0.54 µs
+for 128 KiB, 4.6 µs for 1 MiB.
 
 **A prototype on the same branch cleared everything.** It is the design
 below. With it the probe finds no chunk of any value in any of the four
@@ -88,8 +94,8 @@ profiles.
 ## Decision
 
 We will wipe the stack below the key exchange, the exchange hash, each
-key derivation, each host-key signature and each host-key load. We will also keep the shared
-secret and the host key's signing key on the heap.
+key derivation, each host-key signature and each host-key load. We will
+also keep the shared secret and the host key's signing key on the heap.
 
 ### 1. The shared secret and the signing key live behind a `Box`
 
@@ -119,28 +125,36 @@ each become a thin wrapper, as ADR-0061 §2 does:
 
 ### 3. The wipe sizes
 
-| Function | Wipe | Dev depth | Release margin |
-|---|---|---|---|
-| `hybrid_exchange` | 128 KiB | 110 KiB | 4× |
-| `exchange_hash` | 32 KiB | 20 KiB | about 30× |
-| `derive_key` | 32 KiB | 20 KiB | about 25× |
-| `HostKey::sign` | 256 KiB | 215 KiB | 3× |
-| `from_openssh_pem`, `from_seeds` | 512 KiB | more than 384 KiB | 2.5× |
+| Function | Wipe | Dev depth | Dev margin | Release depth | Release margin |
+|---|---|---|---|---|---|
+| `hybrid_exchange` | 128 KiB | 107 KiB | 1.19× | 36 KiB | 3.5× |
+| `exchange_hash` | 32 KiB | 19 KiB | 1.66× | about 1 KiB | about 33× |
+| `derive_key` | 32 KiB | 19 KiB | 1.64× | 1.2 KiB | about 26× |
+| `HostKey::sign` | 256 KiB | 210 KiB | 1.22× | 79 KiB | 3.2× |
+| `from_openssh_pem`, `from_seeds` | 1 MiB | 518 KiB | 1.98× | 240 KiB | 4.3× |
 
+- **The rule.** Each wipe is the smallest power of two at or above the
+  operation's deepest dev-profile depth on either architecture.
 - **Why the dev profile sets the size.** The tests of §5 run in both
   profiles, as ADR-0061's do, and the dev profile goes deeper. One size
   per function covers both, rather than two sizes that each have to stay
   right.
-- **What it costs.** About 0.7 µs for the exchange, 0.2 µs for the
+- **The margins.** The dev margins are the binding headroom. They are
+  thin for the exchange and the signature, about 20 %, and the depth test
+  of §5 is what keeps them honest. The release margins show what the
+  production build has to spare.
+- **What it costs.** About 0.5 µs for the exchange, 0.2 µs for the
   exchange hash, 0.7 µs for the four derivations (the encryption key and
-  IV of each direction; AEAD derives no MAC key) and 1.3 µs for the
-  signature. That is about 3 µs per key exchange against about 380 µs of
-  work, under 1 %. The load adds about 2.7 µs, once.
-- **Room for the wipe.** Every call runs on a thread with at least
-  2 MiB of stack: the main thread, a tokio worker, or a test thread.
+  IV of each direction; AEAD derives no MAC key) and 1.2 µs for the
+  signature. That is about 2.5 µs per key exchange against about 365 µs
+  of work, under 1 %. The load adds about 4.6 µs, once.
+- **Room for the wipe.** The exchange, the hash, the derivations and the
+  signature run on a tokio worker, with 2 MiB of stack. The load runs
+  once, on the main thread inside `block_on`, with the process's main
+  stack. In tests every call runs on a test thread, with 2 MiB.
 - **If a size stops holding,** because a toolchain or a primitive crate
-  makes an operation deeper, the test of §5 fails, and the size is raised
-  in that PR.
+  makes an operation deeper, the depth test of §5 fails, and the size is
+  raised in that PR.
 
 ### 4. `zeroize` is unchanged
 
@@ -161,10 +175,17 @@ and read the stack of their own thread through `/proc`.
 - **The derivation leaves nothing:** no chunk of the derived key, raw or
   word-swapped.
 - **The host key leaves nothing:**
-  - after `from_seeds` and after `sign`, no chunk of the seeds, of
-    Ed25519's expanded halves, or of ML-DSA's `K`;
+  - after `from_seeds`, after `from_openssh_pem` and after `sign`, no
+    chunk of the seeds, of Ed25519's expanded halves, or of ML-DSA's
+    `K`;
+  - `from_openssh_pem` loads a key file the test builds from its known
+    seeds, on another thread;
   - `K` is read from ML-DSA's deprecated `to_expanded` encoding, in the
     test only.
+- **Each wipe covers its operation.** The depth test runs each inner
+  function with no wipe after it, as in the Context, and fails if it
+  reaches deeper than its wrapper's wipe. It runs on a thread with a
+  stack large enough to measure the deepest one.
 
 CI's `build (ubuntu-latest)` step that runs ADR-0061's tests runs these
 too, in the dev and the release profile, and fails if they did not run.
@@ -201,7 +222,7 @@ ADR-0061's mechanism, applied to three more places.
 ### Negative
 
 - **It is best effort,** as ADR-0061's wipe is (§6).
-- **About 3 µs per key exchange,** under 1 % of its work.
+- **About 2.5 µs per key exchange,** under 1 % of its work.
 - **aarch64 on Linux has no automated check.** CI runs the tests on
   x86_64, as for ADR-0061. The aarch64 figures are the ones in this ADR.
 
@@ -235,7 +256,8 @@ a stack that still holds the residue.
 ### Alternative 4: sizes per profile
 
 Use smaller wipes in release, behind `cfg(debug_assertions)`. Rejected:
-two sizes per function to keep right, for about 2 µs per key exchange.
+two sizes per function to keep right, to save about 1.5 µs per key
+exchange.
 
 ## Links
 
