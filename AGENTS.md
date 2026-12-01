@@ -94,11 +94,13 @@ warnings.
   `bash scripts/fuzz-prepare.sh`, then `cargo fuzz run --sanitizer none
   <target>`. The fuzzer reaches crate-private parsers through
   `quantumssh_core::fuzzing`, compiled only under `--cfg fuzzing`.
-- The stack-residue tests in `cipher.rs` (ADR-0061) exist only on Linux.
-  CI also runs them in the release profile, and again with the software
-  AES backend: `cargo test --release -p quantumssh-core --lib
-  cipher::tests::stack_residue`, then the same with
-  `RUSTFLAGS='--cfg aes_backend="soft"'`.
+- The stack-residue tests (ADR-0061, ADR-0075) exist only on Linux, in
+  `stack_probe.rs`, `cipher.rs`, `kex.rs` and `host_key.rs`. CI runs them
+  by name in the dev and the release profile, `cargo test -p
+  quantumssh-core --lib -- stack_probe stack_residue` with and without
+  `--release`. It then runs the cipher ones again with the software AES
+  backend: `cargo test --release -p quantumssh-core --lib
+  cipher::tests::stack_residue` with `RUSTFLAGS='--cfg aes_backend="soft"'`.
 
 ## Git workflow
 

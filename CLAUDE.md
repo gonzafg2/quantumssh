@@ -196,11 +196,15 @@ OpenSSH 10.6 or later client on `PATH`. `build (ubuntu-latest)`
 also builds every fuzz target and replays its seeds and regressions; reproduce
 it with `bash scripts/fuzz-prepare.sh`, then `cargo fuzz run --sanitizer none
 <target> fuzz/seeds/<target> -- -runs=0` (ADR-0060). It also runs the
-stack-residue tests of `cipher.rs` in the release profile, and again with the
-software AES backend. Those tests exist only on Linux; reproduce them with
-`cargo test --release -p quantumssh-core --lib cipher::tests::stack_residue`,
-and with `RUSTFLAGS='--cfg aes_backend="soft"'` set for the second run
-([ADR-0061](docs/adr/0061-wipe-the-stack-below-the-transport-ciphers.md)).
+stack-residue tests, and the stack-depth tests, by name in the dev and the
+release profile, then the transport ciphers' again with the software AES
+backend. Those tests exist only on Linux; reproduce them with
+`cargo test -p quantumssh-core --lib -- stack_probe stack_residue`, with and
+without `--release`, then
+`cargo test --release -p quantumssh-core --lib cipher::tests::stack_residue`
+with `RUSTFLAGS='--cfg aes_backend="soft"'` set
+([ADR-0061](docs/adr/0061-wipe-the-stack-below-the-transport-ciphers.md),
+[ADR-0075](docs/adr/0075-wipe-the-stack-below-the-key-exchange-derivation-and-host-key.md)).
 (The CI workspace-state guards that self-disabled during Phase 0 —
 [ADR-0011](docs/adr/0011-ci-guards-workspace-state.md) — are now active,
 since the workspace has members.)

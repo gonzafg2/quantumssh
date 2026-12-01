@@ -340,9 +340,11 @@ Five CI contexts must report success before a PR can merge
 - `build (ubuntu-latest)` — formats, lints, tests, and builds on Linux,
   builds every fuzz target and replays its seeds and regressions
   ([ADR-0060](./adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)),
-  and runs the stack-residue tests of the transport ciphers in the
-  release profile and again with the software AES backend
-  ([ADR-0061](./adr/0061-wipe-the-stack-below-the-transport-ciphers.md))
+  and runs the stack-residue tests by name in the dev and the release
+  profile, and the transport ciphers' again with the software AES
+  backend
+  ([ADR-0061](./adr/0061-wipe-the-stack-below-the-transport-ciphers.md),
+  [ADR-0075](./adr/0075-wipe-the-stack-below-the-key-exchange-derivation-and-host-key.md))
 - `build (macos-latest)` — same on macOS
 - `cargo deny` — license, advisories, sources, and bans
 - `commit-lint` — every commit subject in the PR follows Conventional Commits

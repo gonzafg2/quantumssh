@@ -672,8 +672,10 @@ through error messages or panic output.
 the process by any path other than the cryptographic operations
 that legitimately use them; that the values holding session keys
 are erased when the keys are replaced or the session ends. Of the
-short-lived copies described above, only those of the transport
-ciphers are wiped; the rest are outside this guarantee.
+short-lived copies described above, those of the transport ciphers,
+the key exchange, the key derivation and the host-key operations are
+wiped, on a best-effort basis (ADR-0061, ADR-0075). The rest are
+outside this guarantee.
 
 ### 4.4 Configuration boundary — operator ↔ runtime
 
