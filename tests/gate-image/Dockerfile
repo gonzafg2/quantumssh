@@ -78,7 +78,8 @@ RUN --mount=type=bind,source=retry.sh,target=/usr/local/sbin/retry \
         || { echo "ssh-mldsa44-ed25519 not offered by this client" >&2; exit 1; }; \
     python3 -c 'import tomllib' \
         || { echo "python3 has no tomllib, which align-fuzz-lock.py needs" >&2; exit 1; }; \
-    g++ --version > /dev/null; \
+    g++ --version > /dev/null \
+        || { echo "g++ does not run; libFuzzer's C++ sources need it" >&2; exit 1; }; \
     mkdir -p /usr/share/quantumssh-gate; \
     printf '%s\n' "$ssh_v" > /usr/share/quantumssh-gate/ssh-version; \
     dpkg-query -W -f '${source:Package}=${source:Version}\n' | LC_ALL=C sort -u \
