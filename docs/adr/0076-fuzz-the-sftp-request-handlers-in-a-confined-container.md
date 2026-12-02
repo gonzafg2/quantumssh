@@ -1,7 +1,7 @@
 # ADR 0076: Fuzz the SFTP request handlers in a confined container of the gate image
 
-- **Status:** Proposed
-- **Date:** — (set on acceptance; drafted 2026-12-02)
+- **Status:** Accepted
+- **Date:** 2026-12-02 (accepted with the implementing PR, [#328](https://github.com/gonzafg2/quantumssh/pull/328); drafted 2026-12-02)
 - **Deciders:** Project lead
 - **Related:**
   - [#270](https://github.com/gonzafg2/quantumssh/issues/270), which this ADR closes. Its scope was settled on 2026-12-02: the fuzzing harness only. Confining the shipped helper is [#324](https://github.com/gonzafg2/quantumssh/issues/324).
@@ -28,6 +28,22 @@
       - `.github/workflows/ci.yml` and `.github/workflows/fuzz.yml` (§6);
       - `docs/threat-model.md` §5.4.5, `docs/operations.md`, `fuzz/README.md`, and the repository maps in `CLAUDE.md` and `AGENTS.md` (§8);
       - ADR-0060's and ADR-0059's Status fields, which name the parts this ADR supersedes.
+
+> **Post-acceptance errata** (per [ADR-0015](0015-permit-annotated-errata-in-adrs.md)):
+>
+> - **2026-12-02** ([PR #328](https://github.com/gonzafg2/quantumssh/pull/328), the implementing PR):
+>   - **§3, item 5, `-max_len` in `tmin`.** "Every run sets libFuzzer's
+>     `-max_len`" does not hold for `tmin`. libFuzzer's crash
+>     minimization passes its flags on to each inner step, which then
+>     fails an assertion (`MaxInputLen == 0`, in `SetMaxInputLen`). So
+>     `scripts/fuzz-confined.sh` sets no `-max_len` for `tmin`, and
+>     refuses an input larger than it instead. Minimizing never makes an
+>     input larger, so the export's bound holds. Every other mode sets
+>     `-max_len`.
+>   - **§3, item 5, the minimized input's name.** `tmin` writes its
+>     result as `minimized`, through `-exact_artifact_path`: a name the
+>     script chooses, not one of libFuzzer's. The host accepts that one
+>     name besides libFuzzer's.
 
 ## Context
 
