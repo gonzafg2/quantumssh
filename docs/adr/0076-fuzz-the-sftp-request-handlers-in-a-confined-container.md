@@ -189,8 +189,14 @@ host before any container of it runs (ADR-0059 §4).
      stream.
 
    It extracts them flat into fresh directories and keeps neither
-   owner nor mode. libFuzzer's output and the program's stderr go to a
-   file on the host, as ADR-0060 §8 requires.
+   owner nor mode.
+
+   libFuzzer's output and the program's stderr go to a file on the
+   host, as ADR-0060 §8 requires. That output is bounded too, because a
+   fuzzed `WRITE` to `/dev/stderr` lands in it. The host keeps at most
+   a fixed amount of it, from the beginning and from the end, where
+   libFuzzer prints its start and a finding's report. It drops the
+   middle.
 
 ### 4. Reset, fixture and the confinement check
 
