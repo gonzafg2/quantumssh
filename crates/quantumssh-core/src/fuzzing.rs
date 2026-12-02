@@ -2,14 +2,17 @@
 //!
 //! The module is compiled only under `--cfg fuzzing`, which cargo-fuzz
 //! sets and no other build does. Each function is a thin call into the
-//! crate's own parsers, for those the public API does not reach. None
-//! holds parsing logic of its own, and none touches the filesystem or the
-//! network.
+//! crate's own code, for what the public API does not reach. None holds
+//! parsing logic of its own, and none touches the network. Only
+//! [`sftp_session`] touches the filesystem, and only a confined target
+//! calls it (ADR-0076).
 
 use crate::auth::{self, AuthorizedKeys, UserauthRequest};
 use crate::cert::{self, TrustedUserCaKeys};
 use crate::wire::{self, Reader};
 use crate::{channel, launcher, pty, sftp, transport};
+use std::io;
+use std::path::Path;
 
 /// Parses an `SSH_MSG_SERVICE_REQUEST` payload.
 pub fn service_request(payload: &[u8]) {
@@ -141,6 +144,17 @@ pub fn sftp(mut input: &[u8]) {
             let _ = sftp::read_attrs(&mut setstat);
         }
     }
+}
+
+/// Serves `input` as one SFTP session's client byte stream, `INIT` first,
+/// with `cwd` as the session's working directory, as the helper does
+/// (ADR-0076 §2). The replies are discarded.
+///
+/// The request handlers act on the filesystem with the paths the input
+/// names. Only the confined `sftp_handlers` target calls this, inside the
+/// container of ADR-0076 §3.
+pub fn sftp_session(input: &[u8], cwd: &Path) {
+    let _ = sftp::serve(input, io::sink(), cwd.to_path_buf());
 }
 
 /// Reads channel-layer payloads from `input`, each as an SSH `string`, as

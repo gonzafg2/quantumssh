@@ -314,6 +314,23 @@ cargo fuzz run --sanitizer none <target> <target>/crash-<sha1>
   minimized with `cargo fuzz tmin`, to `fuzz/regressions/<target>/`.
   `build (ubuntu-latest)` then replays it on every PR.
 
+**A confined target's finding** (`sftp_handlers`, ADR-0076) is reproduced
+and minimized only through `scripts/fuzz-confined.sh`, in a container of
+the gate image. It needs Docker, and a GitHub token for `verify.sh`.
+Neither `cargo fuzz run` nor `cargo fuzz tmin` runs it: the target
+refuses to start outside the container.
+
+```sh
+export GH_TOKEN="$(gh auth token)"
+bash scripts/fuzz-confined.sh build <target>      # on Linux, scripts/fuzz-prepare.sh <target> also works
+bash scripts/fuzz-confined.sh replay <target> <target>/crash-<sha1>
+bash scripts/fuzz-confined.sh tmin <target> <target>/crash-<sha1> <dir>
+```
+
+`tmin` writes `<dir>/minimized`, which the fix commits to
+`fuzz/regressions/<target>/`. The replay prints libFuzzer's report,
+bounded, and exits 1 if the input still fails.
+
 ## Reporting drift
 
 If any verification above produces a result that contradicts what this

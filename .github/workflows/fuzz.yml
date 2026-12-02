@@ -16,6 +16,7 @@ on:
       - "scripts/align-fuzz-lock.py"
       - "scripts/fuzz-prepare.sh"
       - "scripts/fuzz-run.sh"
+      - "scripts/fuzz-confined.sh"
       - ".github/workflows/fuzz.yml"
   # Off the hour, as GitHub's scheduling notes advise.
   schedule:
@@ -115,7 +116,12 @@ jobs:
 
       # ADR-0060 §8: libFuzzer's output stays off this log; a finding is
       # encrypted to the current security key before it leaves the runner.
+      # A confined target runs in a container of the gate image, which
+      # scripts/fuzz-confined.sh verifies first (ADR-0076 §6); the token
+      # reads the image's public attestation.
       - name: Fuzz
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/fuzz-run.sh "$TARGET" "$FUZZ_SECONDS" "$CORPUS" fuzz-report
 
       - name: Upload the encrypted report
@@ -129,7 +135,14 @@ jobs:
 
       - name: Minimize the corpus
         if: github.event_name == 'schedule'
-        run: cargo fuzz cmin --sanitizer none "$TARGET" "$CORPUS"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if bash scripts/fuzz-confined.sh list | grep -qx "$TARGET"; then
+            bash scripts/fuzz-confined.sh cmin "$TARGET" "$CORPUS" "$RUNNER_TEMP/cmin-output"
+          else
+            cargo fuzz cmin --sanitizer none "$TARGET" "$CORPUS"
+          fi
 
       - name: Save the corpus
         if: github.event_name == 'schedule'

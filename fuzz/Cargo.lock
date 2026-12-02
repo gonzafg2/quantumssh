@@ -494,6 +494,7 @@ dependencies = [
  "cap",
  "libfuzzer-sys",
  "quantumssh-core",
+ "rustix",
  "tokio",
 ]
 

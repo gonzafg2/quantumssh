@@ -1195,15 +1195,18 @@ so there is no confinement to escape.
   The framing and field parsers are pure functions, fuzzed by
   [ADR-0060](/docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)'s `sftp` target. The request handlers act on the filesystem
   and pass paths to the OS unconfined. A scratch directory does not
-  confine absolute paths, `..` or symlinks, so the handlers are fuzzed
-  only once OS-level confinement exists
-  ([#270](https://github.com/gonzafg2/quantumssh/issues/270)).
+  confine absolute paths, `..` or symlinks, so the `sftp_handlers`
+  target fuzzes them, through the helper's own `serve`, only inside a
+  disposable container of the gate image that leaves nothing of the
+  host writable
+  ([ADR-0076](/docs/adr/0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md),
+  [#270](https://github.com/gonzafg2/quantumssh/issues/270)).
 - The helper runs as the service account in service-account mode. In
   account mode it runs as the listed account, after ADR-0065's
   identity change. In both modes nothing confines it beyond that
   account: any path the account can reach is reachable, which is the
   access a `shell` session already has. Confinement is
-  [#270](https://github.com/gonzafg2/quantumssh/issues/270)'s.
+  [#324](https://github.com/gonzafg2/quantumssh/issues/324)'s.
 
 ### 5.5 Server lifecycle and operations
 

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The SFTP request handlers are fuzzed
+  ([ADR-0076](docs/adr/0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md),
+  #270).
+  - The `sftp_handlers` target serves each input to the SFTP helper's
+    own `serve` as one session, over a fixed tree that it rebuilds before
+    each input.
+  - The handlers act on the filesystem with the paths the input names,
+    so the target runs only in a disposable container of the gate image:
+    no network, a read-only root, no capabilities, a non-root user, and
+    a tmpfs as the only place the handlers can write. It refuses to
+    start anywhere else.
+  - `scripts/fuzz-confined.sh` runs it, in CI and on a maintainer's
+    machine. The host checks the corpus and the artifacts that come out
+    of the container before it writes them.
+  - ci.yml replays its seeds and regressions on every PR, and fuzz.yml
+    fuzzes it with the other targets.
+
 ### Security
 
 - `curve25519-dalek` 5.1.0, past

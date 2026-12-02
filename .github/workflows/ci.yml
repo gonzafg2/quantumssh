@@ -182,6 +182,9 @@ jobs:
       # pinned toolchain, and replays its committed seeds and regressions
       # once. A PR that breaks a target, or brings back a fixed finding,
       # fails this required check. The time-boxed fuzzing is fuzz.yml.
+      # The confined targets replay after the gate image is verified, in
+      # its container (ADR-0076 §6). One missing from fuzz/Cargo.toml's
+      # list would run here and refuse to start, so the check goes red.
       - name: Build the fuzz targets
         if: steps.members.outputs.count != '0' && runner.os == 'Linux'
         run: bash scripts/fuzz-prepare.sh
@@ -190,7 +193,11 @@ jobs:
         if: steps.members.outputs.count != '0' && runner.os == 'Linux'
         shell: bash
         run: |
+          confined="$(bash scripts/fuzz-confined.sh list)"
           for target in $(cargo fuzz list); do
+            if grep -qx "$target" <<<"$confined"; then
+              continue
+            fi
             dirs=("fuzz/seeds/$target")
             if [ -d "fuzz/regressions/$target" ]; then
               dirs+=("fuzz/regressions/$target")
@@ -206,6 +213,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tests/gate-image/verify.sh
+
+      # ADR-0076 §6: the confined fuzz targets' seeds and regressions,
+      # replayed in a confined container of the gate image, with the
+      # binaries the fuzz build above produced. The script verifies the
+      # image again before it starts the container.
+      - name: Replay the confined fuzz targets
+        if: steps.members.outputs.count != '0' && runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for target in $(bash scripts/fuzz-confined.sh list); do
+            dirs=("fuzz/seeds/$target")
+            if [ -d "fuzz/regressions/$target" ]; then
+              dirs+=("fuzz/regressions/$target")
+            fi
+            bash scripts/fuzz-confined.sh replay "$target" "${dirs[@]}"
+          done
 
       # ADR-0043 §7: the reference unit under a real systemd. The runner's
       # OpenSSH 9.6 lacks the hybrid KEX, so systemd (as PID 1) and the

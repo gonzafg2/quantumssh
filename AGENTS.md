@@ -93,7 +93,10 @@ warnings.
   `--sanitizer none` on the pinned stable toolchain:
   `bash scripts/fuzz-prepare.sh`, then `cargo fuzz run --sanitizer none
   <target>`. The fuzzer reaches crate-private parsers through
-  `quantumssh_core::fuzzing`, compiled only under `--cfg fuzzing`.
+  `quantumssh_core::fuzzing`, compiled only under `--cfg fuzzing`. The
+  confined targets that `fuzz/Cargo.toml` lists, today `sftp_handlers`,
+  run only through `scripts/fuzz-confined.sh`, in a container of the
+  gate image (ADR-0076).
 - The stack-residue tests (ADR-0061, ADR-0075) exist only on Linux, in
   `stack_probe.rs`, `cipher.rs`, `kex.rs` and `host_key.rs`. CI runs them
   by name in the dev and the release profile, `cargo test -p
@@ -133,7 +136,7 @@ warnings.
 | `docs/rfcs/` | RFCs (shape-determining decisions) |
 | `.github/REVIEW-FORMAT.md` | Report contract the two workflow reviewers follow |
 | `deny.toml` | `cargo deny` configuration |
-| `fuzz/` | cargo-fuzz targets, seeds and fixtures (ADR-0060) |
+| `fuzz/` | cargo-fuzz targets, seeds and fixtures (ADR-0060); `sftp_handlers` runs confined (ADR-0076) |
 | `tests/interop/` | OpenSSH conformance suite: driver, cases and the catalogue `CASES.md` (ADR-0062) |
 | `clippy.toml` | Clippy tuning |
 | `rust-toolchain.toml` | Pinned toolchain (stable, MSRV 1.92) |

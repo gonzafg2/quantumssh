@@ -1,6 +1,6 @@
 # ADR 0059: Run the OpenSSH and systemd gates from an attested image on GHCR, built once from the snapshot pin
 
-- **Status:** Accepted
+- **Status:** Accepted; §1's packages bullet is superseded by [ADR-0076](0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md) §5, which adds `g++` and `python3` to the image ([#326](https://github.com/gonzafg2/quantumssh/pull/326), [#327](https://github.com/gonzafg2/quantumssh/pull/327)); every other bullet stands
 - **Date:** 2026-11-06 (accepted with the implementing PR, [#267](https://github.com/gonzafg2/quantumssh/pull/267), which pins the index `sha256:88a4c0e6…` that [#264](https://github.com/gonzafg2/quantumssh/pull/264)'s workflow published from `c07b43e`; `gh attestation verify` accepts the attestation on that index digest, so §1's fallback is not needed; drafted 2026-11-04)
 - **Deciders:** Project lead
 - **Related:**
