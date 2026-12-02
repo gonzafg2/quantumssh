@@ -18,6 +18,12 @@ publish      = false
 [package.metadata]
 cargo-fuzz = true
 
+# ADR-0076 §1: the targets that run only inside the confined container of
+# scripts/fuzz-confined.sh. Every script and workflow that runs targets
+# reads this list.
+[package.metadata.quantumssh]
+confined = ["sftp_handlers"]
+
 [dependencies]
 # ADR-0060 §5: a capped global allocator, so an allocation over the cap
 # aborts and libFuzzer records the input. Writing it ourselves would take
@@ -25,6 +31,9 @@ cargo-fuzz = true
 cap             = "=0.1.2"
 libfuzzer-sys   = "=0.4.13"
 quantumssh-core = { path = "../crates/quantumssh-core", version = "0.3.0" }
+# The confined targets' check of their confinement (ADR-0076 §4). Already
+# in the graph through quantumssh-core.
+rustix          = { version = "1", default-features = false, features = ["std", "fs", "process"] }
 # The stateful `handshake` target's current-thread runtime and in-memory
 # stream. Already in the graph through quantumssh-core.
 tokio           = { version = "~1.51", default-features = false, features = ["rt", "io-util"] }
@@ -121,6 +130,13 @@ bench = false
 [[bin]]
 name  = "launcher_request"
 path  = "fuzz_targets/launcher_request.rs"
+test  = false
+doc   = false
+bench = false
+
+[[bin]]
+name  = "sftp_handlers"
+path  = "fuzz_targets/sftp_handlers.rs"
 test  = false
 doc   = false
 bench = false

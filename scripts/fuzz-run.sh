@@ -7,7 +7,10 @@
 # private reports on, after checking keys/security.asc against that pin.
 #
 # The target must already be built (scripts/fuzz-prepare.sh), so a build
-# failure shows in the public log rather than in the encrypted report.
+# failure shows in the public log rather than in the encrypted report. A
+# confined target runs through scripts/fuzz-confined.sh, in its container
+# (ADR-0076 §6); its artifacts come out of the container checked, into
+# fuzz/artifacts/<target>/, and are encrypted the same way.
 #
 # Usage: scripts/fuzz-run.sh <target> <seconds> <corpus-dir> <report-dir>
 #        (from the repository root)
@@ -27,8 +30,19 @@ if [ -d "fuzz/regressions/$target" ]; then
 fi
 
 output="$(mktemp)"
-if cargo fuzz run --sanitizer none "$target" "${dirs[@]}" -- \
-    -max_total_time="$seconds" -timeout=5 >"$output" 2>&1; then
+flags=(-max_total_time="$seconds" -timeout=5)
+if bash scripts/fuzz-confined.sh list | grep -qx "$target"; then
+    status=0
+    bash scripts/fuzz-confined.sh fuzz "$target" "$corpus" "fuzz/artifacts/$target" "$output" \
+        "${dirs[@]:1}" -- "${flags[@]}" || status=$?
+    if [ "$status" -eq 0 ]; then
+        echo "$target: no finding in ${seconds}s"
+        exit 0
+    elif [ "$status" -ne 1 ]; then
+        echo "$target: the confined run did not complete" >&2
+        exit 2
+    fi
+elif cargo fuzz run --sanitizer none "$target" "${dirs[@]}" -- "${flags[@]}" >"$output" 2>&1; then
     echo "$target: no finding in ${seconds}s"
     exit 0
 fi

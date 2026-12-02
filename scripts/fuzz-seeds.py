@@ -198,6 +198,65 @@ def main():
         + sftp(b"\x10" + u32(3) + string(b"~/dir")),  # REALPATH
     )
 
+    # sftp_handlers (ADR-0076 §7): whole sessions, INIT first, over the
+    # tree the target rebuilds before each input (fuzz/src/lib.rs,
+    # confined::reset): file, dir/inner, empty, link -> file and
+    # dirlink -> dir, in the session's working directory. Together the
+    # sessions send every request type and extension of ADR-0041. A
+    # handle is the server's uint32 index, the first one 0.
+    def request(kind, request_id, fields):
+        return sftp(bytes([kind]) + u32(request_id) + fields)
+
+    init = sftp(b"\x01" + u32(3))
+    handle = string(u32(0))
+    no_attrs = u32(0)
+    fxf_read, fxf_write, fxf_creat, fxf_trunc = 0x01, 0x02, 0x08, 0x10
+    attr_permissions, attr_acmodtime = 0x04, 0x08
+    sessions = {
+        "read_file": [
+            request(3, 1, string(b"file") + u32(fxf_read) + no_attrs),  # OPEN
+            request(5, 2, handle + u64(0) + u32(64)),  # READ
+            request(8, 3, handle),  # FSTAT
+            request(4, 4, handle),  # CLOSE
+        ],
+        "list_dir": [
+            request(11, 1, string(b".")),  # OPENDIR
+            request(12, 2, handle),  # READDIR
+            request(12, 3, handle),  # READDIR, to EOF
+            request(4, 4, handle),  # CLOSE
+        ],
+        "write_new": [
+            request(3, 1, string(b"new") + u32(fxf_write | fxf_creat | fxf_trunc) + no_attrs),  # OPEN
+            request(6, 2, handle + u64(0) + string(b"data")),  # WRITE
+            request(10, 3, handle + u32(attr_permissions) + u32(0o600)),  # FSETSTAT
+            request(4, 4, handle),  # CLOSE
+        ],
+        "tree_ops": [
+            request(14, 1, string(b"sub") + no_attrs),  # MKDIR
+            request(18, 2, string(b"file") + string(b"sub/moved")),  # RENAME
+            request(20, 3, string(b"sub/ln") + string(b"moved")),  # SYMLINK
+            request(19, 4, string(b"sub/ln")),  # READLINK
+            request(13, 5, string(b"sub/ln")),  # REMOVE
+            request(13, 6, string(b"sub/moved")),  # REMOVE
+            request(15, 7, string(b"sub")),  # RMDIR
+        ],
+        "stat_paths": [
+            request(16, 1, string(b"~/dir/../link")),  # REALPATH
+            request(17, 2, string(b"dirlink/inner")),  # STAT
+            request(7, 3, string(b"link")),  # LSTAT
+            request(9, 4, string(b"empty") + u32(attr_permissions | attr_acmodtime) + u32(0o755) + u32(0) + u32(0)),  # SETSTAT
+        ],
+        "extensions": [
+            request(200, 1, string(b"posix-rename@openssh.com") + string(b"file") + string(b"renamed")),
+            request(200, 2, string(b"limits@openssh.com")),
+            request(200, 3, string(b"expand-path@openssh.com") + string(b"~/dir")),
+            request(3, 4, string(b"renamed") + u32(fxf_write) + no_attrs),  # OPEN
+            request(200, 5, string(b"fsync@openssh.com") + handle),
+        ],
+    }
+    for name, requests in sessions.items():
+        write(seeds / "sftp_handlers" / name, init + b"".join(requests))
+
     # pty-req terminal modes (RFC 4254 §8): VINTR 3, ECHO 1, TTY_OP_END.
     modes = b"\x01" + u32(3) + b"\x35" + u32(1) + b"\x00"
     write(seeds / "pty_modes/modes", modes)
