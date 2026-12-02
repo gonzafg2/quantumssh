@@ -5,8 +5,9 @@
 - **Deciders:** Project lead
 - **Related:**
   - [#270](https://github.com/gonzafg2/quantumssh/issues/270), which this ADR closes. Its scope was settled on 2026-12-02: the fuzzing harness only. Confining the shipped helper is [#324](https://github.com/gonzafg2/quantumssh/issues/324).
-  - Amends [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4 for one target. Its rule "No target touches the filesystem or the network" keeps holding for every other target (§1). §5's findings, §7's CI and §8's encryption apply as written, with the changes §6 and §7 below list.
-  - Amends [ADR-0059](0059-gate-image-published-to-ghcr.md) §1's package list: the gate image gains `g++` (§5).
+  - Supersedes, for confined targets only, the rule "No target touches the filesystem or the network" of [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4. The rule keeps holding for every other target (§1). §5's findings, §7's CI and §8's encryption apply as written, with the changes §6 and §7 below list.
+  - Supersedes the packages bullet of [ADR-0059](0059-gate-image-published-to-ghcr.md) §1: the gate image also installs `g++` (§5).
+  - Neither ADR's text is edited. Each one's Status field names the part this ADR supersedes, as the Status fields of ADR-0010, ADR-0020 and ADR-0021 do.
   - The [threat model](../threat-model.md) §5.4.5, whose test handle is only half met until the handlers are fuzzed. The implementing PR updates its text (§8).
   - Keeps these decisions unchanged:
     - [ADR-0041](0041-sftp-v3-server-in-a-re-exec-helper.md) §4: the handlers keep passing paths to the kernel as sent. Nothing in the shipped code changes.
@@ -22,7 +23,7 @@
       - `tests/gate-image/Dockerfile` and the image's pins, by ADR-0059 §5's two PRs (§5);
       - `.github/workflows/ci.yml` and `.github/workflows/fuzz.yml` (§6);
       - `docs/threat-model.md` §5.4.5, `docs/operations.md`, `fuzz/README.md`, and the repository maps in `CLAUDE.md` and `AGENTS.md` (§8);
-      - ADR-0060's and ADR-0059's Status fields, annotated as ADR-0015 allows.
+      - ADR-0060's and ADR-0059's Status fields, which name the parts this ADR supersedes.
 
 ## Context
 
@@ -237,8 +238,8 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 
   On a Linux host, the host build works too.
 - **The gate image gains `g++`**, the C++ compiler libFuzzer's sources
-  need. This amends ADR-0059 §1's package list. It installs from the
-  same snapshot as everything else in the image. The change follows
+  need. This supersedes ADR-0059 §1's packages bullet. It installs from
+  the same snapshot as everything else in the image. The change follows
   ADR-0059 §5: one PR changes the Dockerfile, and once `main` has
   published and attested the image, a second PR moves the pins.
 
