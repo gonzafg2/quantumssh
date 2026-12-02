@@ -148,8 +148,9 @@ the issue or RFC the change is associated with.
   records the root launcher of account mode reads from the network
   server
   ([ADR-0063](docs/adr/0063-launcher-protocol-seqpacket-socket-pair-ssh-wire-encoding.md)). The SFTP
-  request handlers ([#270](https://github.com/gonzafg2/quantumssh/issues/270))
-  do not have a target yet.
+  request handlers have `sftp_handlers`, which runs only in a confined
+  container of the gate image, through `scripts/fuzz-confined.sh`
+  ([ADR-0076](docs/adr/0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md)).
 - A change to a pre-authentication parser adds or updates its target and
   seeds in the same PR. See [`fuzz/README.md`](fuzz/README.md).
 
