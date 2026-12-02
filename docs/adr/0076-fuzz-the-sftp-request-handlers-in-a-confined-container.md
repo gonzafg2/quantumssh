@@ -6,7 +6,7 @@
 - **Related:**
   - [#270](https://github.com/gonzafg2/quantumssh/issues/270), which this ADR closes. Its scope was settled on 2026-12-02: the fuzzing harness only. Confining the shipped helper is [#324](https://github.com/gonzafg2/quantumssh/issues/324).
   - Supersedes, for confined targets only, the rule "No target touches the filesystem or the network" of [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4. The rule keeps holding for every other target (§1). §5's findings, §7's CI and §8's encryption apply as written, with the changes §6 and §7 below list.
-  - Supersedes the packages bullet of [ADR-0059](0059-gate-image-published-to-ghcr.md) §1: the gate image also installs `g++` (§5).
+  - Supersedes the packages bullet of [ADR-0059](0059-gate-image-published-to-ghcr.md) §1: the gate image also installs `g++` and `python3` (§5).
   - Neither ADR's text is edited. Each one's Status field names the part this ADR supersedes, as the Status fields of ADR-0010, ADR-0020 and ADR-0021 do.
   - The [threat model](../threat-model.md) §5.4.5, whose test handle is only half met until the handlers are fuzzed. The implementing PR updates its text (§8).
   - Keeps these decisions unchanged:
@@ -63,7 +63,11 @@ Facts that shape the design (checked on 2026-12-02):
   one.** `libfuzzer-sys` compiles libFuzzer's C++ sources with the `cc`
   crate and links `libstdc++` dynamically (`build.rs` at 0.4.13). The
   gate image (ADR-0059, the digest the gates pin today) has
-  `libstdc++6` 16.2.0 and glibc 2.43, but no C++ compiler.
+  `libstdc++6` 16.2.0 and glibc 2.43, but no C++ compiler. It has no
+  Python either, and `scripts/fuzz-prepare.sh` runs
+  `scripts/align-fuzz-lock.py` (ADR-0060 §2), which imports `tomllib`
+  and so needs Python 3.11 or later. Apple's `/usr/bin/python3` is
+  3.9.
 - **A container of the gate image leaves nothing of the host writable.**
   This was measured on macOS arm64 with Docker 29.10.1, running the image
   with `--read-only`, `--network none`, `--ipc none`,
@@ -193,7 +197,8 @@ host before any container of it runs (ADR-0059 §4).
 These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 
 - **Before each input**, the target:
-  - restores owner write and search permission across `/scratch`;
+  - restores owner read, write and search permission on `/scratch` and
+    every directory below it;
   - empties `/scratch`;
   - writes a fixed tree under `/scratch/root`: a regular file, a
     directory holding a file, an empty directory, a symlink to the file
@@ -237,11 +242,13 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
     the architecture Docker runs natively there.
 
   On a Linux host, the host build works too.
-- **The gate image gains `g++`**, the C++ compiler libFuzzer's sources
-  need. This supersedes ADR-0059 §1's packages bullet. It installs from
-  the same snapshot as everything else in the image. The change follows
-  ADR-0059 §5: one PR changes the Dockerfile, and once `main` has
-  published and attested the image, a second PR moves the pins.
+- **The gate image gains `g++` and `python3`.** `g++` is the C++
+  compiler libFuzzer's sources need. `python3` runs the lockfile
+  alignment. This supersedes ADR-0059 §1's packages bullet. Both
+  install from the same snapshot as everything else in the image. The
+  change follows ADR-0059 §5: one PR changes the Dockerfile, and once
+  `main` has published and attested the image, a second PR moves the
+  pins.
 
 ### 6. Where the target runs
 
@@ -304,8 +311,8 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 - **Docker is required** to run this target anywhere, the replay of its
   regressions included. A maintainer without Docker cannot reproduce its
   findings.
-- **The gate image grows** by a C++ compiler that only the maintainer's
-  build uses, and moves its pin by ADR-0059 §5's two PRs.
+- **The gate image grows** by a C++ compiler and Python, which only the
+  maintainer's build uses. It moves its pin by ADR-0059 §5's two PRs.
 - **Two build environments.** CI builds on the Ubuntu runner, and a
   maintainer builds in the gate image. Both use the toolchain
   `rust-toolchain.toml` pins and the same lockfile.
