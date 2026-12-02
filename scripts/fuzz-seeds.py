@@ -234,7 +234,7 @@ def main():
         "tree_ops": [
             request(14, 1, string(b"sub") + no_attrs),  # MKDIR
             request(18, 2, string(b"file") + string(b"sub/moved")),  # RENAME
-            request(20, 3, string(b"sub/ln") + string(b"moved")),  # SYMLINK
+            request(20, 3, string(b"moved") + string(b"sub/ln")),  # SYMLINK: target, then link
             request(19, 4, string(b"sub/ln")),  # READLINK
             request(13, 5, string(b"sub/ln")),  # REMOVE
             request(13, 6, string(b"sub/moved")),  # REMOVE
