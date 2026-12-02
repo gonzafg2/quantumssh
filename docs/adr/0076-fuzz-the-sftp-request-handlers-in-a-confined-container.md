@@ -90,8 +90,8 @@ Facts that shape the design (checked on 2026-12-02):
     second, with the reset of §4 before each one. Coverage rose from 381
     to 736 edges, and the corpus from 6 to 625 entries. There was no
     finding.
-  - The corpus left the container as §3.4 describes, with no writable
-    host mount.
+  - The corpus left the container as a tar stream on standard output,
+    with no writable host mount.
   - §4's check refused to run in a container with a writable root, and
     in the confined container run as root.
 
@@ -152,18 +152,38 @@ host before any container of it runs (ADR-0059 §4).
 3. **Writable inside.**
    - `/scratch`, a tmpfs owned by the target's user, capped at 16 MiB.
      It is the only place the handlers are meant to act on (§4).
-   - In a run that grows a corpus, `/work`, a second tmpfs, capped at
-     512 MiB, for the corpus and libFuzzer's artifacts.
+   - In a run that grows a corpus, a second tmpfs, capped at 512 MiB,
+     for the corpus and libFuzzer's artifacts. The script mounts it at a
+     path it draws at random for each run, `/work-<32 hex digits>`, so
+     the handlers cannot name it. A fuzzed path comes from the mutator,
+     which sees only coverage. The replies are discarded, and the
+     kernel's path resolution is not instrumented, so no comparison
+     feeds the name back. The corpus therefore stays out of the state
+     one input can leave for the next. §3.4's bounds do not depend on
+     the name staying unknown.
    - What §Context lists as left: the stateless character devices,
      and the process's own `/proc` entries.
-4. **Results leave as data.** After libFuzzer exits, a shell in the
-   container writes the regular files directly under `/work/corpus` and
-   `/work/artifacts` to standard output, as a tar stream. Nothing else
-   goes into it: no symlink, no directory below those two, no other
-   file type. The libFuzzer process does not inherit that descriptor.
-   The host treats the stream as untrusted, because the fuzzed requests
-   can reach `/work`. It accepts only regular files with libFuzzer's
-   names, extracts them flat into fresh directories, and keeps neither
+4. **Results leave as data, within fixed bounds.** Every run sets
+   libFuzzer's `-max_len`, the largest input it generates or writes.
+   After libFuzzer exits, a shell in the container writes to standard
+   output, as a tar stream, the regular files directly under the corpus
+   and artifact directories whose size is at most `-max_len`. Nothing
+   else goes into it: no symlink, no directory below those two, no
+   other file type, no larger file. The libFuzzer process does not
+   inherit that descriptor.
+
+   The host treats the stream as untrusted and enforces the bounds
+   again before it writes anything. A tmpfs cap bounds the pages in
+   use, not a file's logical size: a `SETSTAT` of the size, or a
+   `WRITE` at a large offset, makes a sparse file far larger than the
+   cap. The host accepts only:
+   - regular members, never sparse ones;
+   - members of at most `-max_len` bytes, each with one of libFuzzer's
+     names;
+   - a fixed maximum number of members, and of bytes read from the
+     stream.
+
+   It extracts them flat into fresh directories and keeps neither
    owner nor mode. libFuzzer's output and the program's stderr go to a
    file on the host, as ADR-0060 §8 requires.
 
@@ -182,7 +202,10 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 
   `/scratch` is a mount point, so a fuzzed request cannot remove or
   rename it. A fuzzed `SETSTAT` can take away its permissions, which is
-  why the reset restores them first.
+  why the reset restores them first. The reset covers `/scratch` only.
+  The corpus is out of the handlers' reach (§3.3). Besides `/scratch`,
+  a request can write only to the stateless character devices and to
+  the process's own `/proc` entries, which §Consequences covers.
 - **Before the first input**, the target checks the confinement it
   relies on, and exits with an error unless all of these hold:
   - it runs on Linux;
@@ -267,10 +290,12 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   §5.4.5's test handle is fully met.
 - No host path is writable from inside the container, in CI or on a
   maintainer's machine. A fuzzed request can reach the scratch tmpfs,
-  `/work`, a few stateless devices and its own process.
+  a few stateless devices and its own process. It reaches the corpus
+  only if it guesses a 128-bit name.
 - The target fails closed. Run outside the container, it stops before
   the first request.
-- Each input starts from the same tree, so a reproducer replays alone.
+- Each input starts from the same tree, with the corpus out of reach,
+  so a reproducer replays alone, except in the `/proc` case below.
 - The shipped code does not change.
 
 ### Negative
@@ -287,15 +312,20 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   other systems, `is_link_unsupported`'s errno list without `EPERM`,
   which `RENAME` uses (`sftp.rs` L909), is not.
 - **What a fuzzed request can still reach inside the container.**
-  - `/work`: it can add, change or remove corpus entries and
-    artifacts. They are data the next run treats as untrusted inputs.
-    The tmpfs cap bounds them, and §3.4's checks keep them from reaching
-    the host.
-  - Its own `/proc` entries: a write to `/proc/self/mem` would corrupt
-    the fuzzing process. The fuzzer cannot learn such a path from the
-    code under test, since path resolution happens in the kernel. If one
-    ever turns up, triage sees the path in the reproducer and rejects it
-    as a false finding.
+  - The corpus tmpfs, but only if it guesses a 128-bit name.
+    - It could then change corpus entries, which the next run treats as
+      untrusted inputs.
+    - It could leave state for a later input.
+    - §3.4's bounds keep anything it writes there from reaching the
+      host.
+  - Its own `/proc` entries.
+    - A write there persists across inputs, so a reproducer that relies
+      on one would not replay alone.
+    - A write to `/proc/self/mem` would corrupt the fuzzing process.
+    - The fuzzer cannot learn such a path from the code under test,
+      since path resolution happens in the kernel. If one ever turns
+      up, triage sees the path in the reproducer and rejects it as a
+      false finding.
 - **One branch depends on the clock.** `ls_date` picks the `READDIR`
   longname's date format from the file's mtime and the current time
   (`sftp.rs` L993). A fuzzed `SETSTAT` can set that mtime. Only the
@@ -345,9 +375,9 @@ what the fuzzing has to exercise.
 ### Alternative 5: a writable host mount for the corpus and the artifacts
 
 It is simpler than §3.4's stream. It was not chosen because the fuzzed
-requests can reach every writable mount. A writable host directory
-would let them write to the host, without the tmpfs cap on the space
-they use.
+requests can reach every writable mount they can name. A writable
+host directory would let them write to the host, where neither §3.4's
+bounds nor a tmpfs cap apply.
 
 ### Alternative 6: Seatbelt (`sandbox-exec`) for native runs on macOS
 
