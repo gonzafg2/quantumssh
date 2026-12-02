@@ -6,6 +6,7 @@
 - **Related:**
   - Closes [#324](https://github.com/gonzafg2/quantumssh/issues/324), which asked whether, and how, the SFTP helper confines what a session reaches in production. It was split from [#270](https://github.com/gonzafg2/quantumssh/issues/270), whose confinement of the fuzz harness is [ADR-0076](0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md).
   - Keeps, unchanged, the [threat model](../threat-model.md)'s §2.5 ("Confinement *beyond* what the host OS provides for that user is **not** a QuantumSSH-side goal") and §8.8, and [RFC-0002](../rfcs/0002-threat-model-phase1-uid-model-and-non-goal.md)'s non-goal on `chroot`-style or namespace-style per-user confinement.
+  - Does not carry out the confinement that [RFC-0013](../rfcs/0013-sftp-subsystem.md) expected in Phase 3, which [RFC-0020](../rfcs/0020-privilege-separation-root-launcher-and-session-helper.md), the Phase-3 design, already left to its future possibilities (§Context). RFC-0013's text is not edited.
   - Keeps [ADR-0041](0041-sftp-v3-server-in-a-re-exec-helper.md) §4 unchanged: the handlers pass paths to the kernel as sent.
   - Rewrites the last test-handle bullet of the threat model's §5.4.5, whose text [ADR-0069](0069-threat-model-text-for-account-mode.md) §6 wrote and ADR-0076 §8 pointed at #324, and adds one §7 entry.
   - [RFC-0020](../rfcs/0020-privilege-separation-root-launcher-and-session-helper.md) §5 and [ADR-0065](0065-session-helper-identity-change-checks-and-environment.md): an account whose shell is `nologin` can still use SFTP.
@@ -34,8 +35,26 @@ against confinement beyond the account:
   and says a future RFC could revise that for specific deployment
   profiles.
 
-RFC-0013's "Future possibilities" mentions a helper that "optionally
-chroots". That is a possibility, and no later document decided it.
+**What RFC-0013 expected.** RFC-0013 (Accepted 2026-10-28) put
+confinement in Phase 3, in three places:
+
+- its operator summary: "There is no chroot in Phase 2, because it
+  needs privileges the service account does not have. Per-user identity
+  and confinement are Phase 3.";
+- its Drawbacks: "Operators who need confinement must wait for Phase 3,
+  or keep the service account's permissions narrow.";
+- "Why this design": the helper is "the single-threaded point Phase 3
+  needs: the privilege drop and a chroot go in the helper before it
+  serves its first request." Its "Future possibilities" repeats it: the
+  helper "optionally chroots".
+
+These statements describe a later phase; RFC-0013's own decision is the
+Phase-2 helper, with no chroot. The Phase-3 design is RFC-0020. It
+delivered the privilege drop, per-user identity in account mode, and
+listed "Confining the SFTP handlers" among its future possibilities,
+not in its design. No document since has scheduled it. This ADR records
+that the expectation RFC-0013 stated is not carried out; the decision
+that stands is RFC-0002's non-goal.
 
 **Where confinement would change anything.** A `shell` or `exec`
 session of the same account already reaches the same paths. Confining
@@ -126,6 +145,9 @@ confinement, as §2.5 and §8.8 already say.
 
 ### Negative
 
+- RFC-0013 told operators that confinement would come in Phase 3. It
+  does not. §5.4.5, §7 and the deployment guide now say so, and this
+  ADR's Related list names RFC-0013, whose text stays as accepted.
 - No SFTP-only jail. A `nologin` account in account mode reaches every
   path its account can read or write: everything world-readable on the
   host, for a typical account. A deployment that needs less must
@@ -136,8 +158,8 @@ confinement, as §2.5 and §8.8 already say.
 
 - ADR-0076's confinement of the fuzz harness is unrelated to this ADR,
   and stays as it is.
-- RFC-0013's "optionally chroots" stays a future possibility, now
-  behind an RFC.
+- A chroot of the helper, as RFC-0013 sketched it, stays possible
+  behind a new RFC (§Decision, item 5).
 
 ## Alternatives considered
 
