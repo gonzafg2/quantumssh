@@ -1,0 +1,382 @@
+# ADR 0076: Fuzz the SFTP request handlers in a confined container of the gate image
+
+- **Status:** Proposed
+- **Date:** — (set on acceptance; drafted 2026-12-02)
+- **Deciders:** Project lead
+- **Related:**
+  - [#270](https://github.com/gonzafg2/quantumssh/issues/270), which this ADR closes. Its scope was settled on 2026-12-02: the fuzzing harness only. Confining the shipped helper is [#324](https://github.com/gonzafg2/quantumssh/issues/324).
+  - Amends [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4 for one target. Its rule "No target touches the filesystem or the network" keeps holding for every other target (§1). §5's findings, §7's CI and §8's encryption apply as written, with the changes §6 and §7 below list.
+  - Amends [ADR-0059](0059-gate-image-published-to-ghcr.md) §1's package list: the gate image gains `g++` (§5).
+  - The [threat model](../threat-model.md) §5.4.5, whose test handle is only half met until the handlers are fuzzed. The implementing PR updates its text (§8).
+  - Keeps these decisions unchanged:
+    - [ADR-0041](0041-sftp-v3-server-in-a-re-exec-helper.md) §4: the handlers keep passing paths to the kernel as sent. Nothing in the shipped code changes.
+    - [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §3: no alternative code path under `cfg(fuzzing)`. The target calls the function the helper calls.
+    - [ADR-0039](0039-rust-toolchain-pinned-to-exact-release.md): `rust-toolchain.toml` stays the only place a Rust version is named (§5).
+    - [ADR-0031](0031-required-status-checks-commit-lint-and-openssh-interop.md): no new required-check name (§6).
+  - Implementation, planned:
+    - new files: `fuzz/fuzz_targets/sftp_handlers.rs`, `fuzz/seeds/sftp_handlers/` and `scripts/fuzz-confined.sh`;
+    - changed files:
+      - `crates/quantumssh-core/src/fuzzing.rs` (§2);
+      - `fuzz/Cargo.toml`, `fuzz/Cargo.lock` and `fuzz/src/lib.rs` (§1, §3, §4);
+      - `scripts/fuzz-seeds.py` and `scripts/fuzz-run.sh`;
+      - `tests/gate-image/Dockerfile` and the image's pins, by ADR-0059 §5's two PRs (§5);
+      - `.github/workflows/ci.yml` and `.github/workflows/fuzz.yml` (§6);
+      - `docs/threat-model.md` §5.4.5, `docs/operations.md`, `fuzz/README.md`, and the repository maps in `CLAUDE.md` and `AGENTS.md` (§8);
+      - ADR-0060's and ADR-0059's Status fields, annotated as ADR-0015 allows.
+
+## Context
+
+ADR-0060 §4 left the SFTP request handlers without a fuzz target. The
+`sftp` target covers only the framing and field parsers. The handlers
+pass every path to the kernel as sent (ADR-0041 §4), so a fuzzed
+`FXP_REMOVE`, `FXP_RENAME`, `FXP_SETSTAT` or `OPEN` acts on any path the
+fuzzing process can reach. A scratch directory does not confine absolute
+paths, `..` or symlinks. #270 asks for OS-level confinement of every
+run and every replay, in CI and on a maintainer's machine, a filesystem
+reset between inputs, and ADR-0060's rules for findings.
+
+Facts that shape the design (checked on 2026-12-02):
+
+- **The entry point exists.** `sftp::serve(input, output, cwd)`
+  (`sftp.rs` L145) serves one session from a byte stream until EOF. It
+  is what `serve_stdio` calls for the helper (L124). It is synchronous
+  and single-threaded. It builds its handle table per call, so no
+  in-memory state carries over between calls. Its buffers are bounded:
+  a packet of at most 256 KiB, at most 256 handles, at most 100 names
+  per `READDIR`.
+- **#43 brings no confinement.** It closed with account mode, which runs
+  the helper as the listed account and confines it no further. Threat
+  model §5.4.5's last bullet says so. #270's third candidate does not
+  apply.
+- **Landlock cannot confine the handlers.** The kernel documentation
+  says "It is currently not possible to restrict some file-related
+  actions accessible through these syscall families: chdir(2), stat(2),
+  flock(2), chmod(2), chown(2), setxattr(2), utime(2), fcntl(2),
+  access(2)". `FXP_SETSTAT` and `FXP_FSETSTAT` call `chmod`, `chown` and
+  `utimes`.
+- **Unprivileged user namespaces are restricted on Ubuntu 24.04.** Ubuntu
+  23.10 and 24.04 restrict them through AppArmor, on by default. Whether
+  GitHub's `ubuntu-24.04` image turns that off was not checked. macOS has
+  no such namespaces.
+- **The gate image runs a binary built elsewhere, but cannot build
+  one.** `libfuzzer-sys` compiles libFuzzer's C++ sources with the `cc`
+  crate and links `libstdc++` dynamically (`build.rs` at 0.4.13). The
+  gate image (ADR-0059, the digest the gates pin today) has
+  `libstdc++6` 16.2.0 and glibc 2.43, but no C++ compiler.
+- **A container of the gate image leaves nothing of the host writable.**
+  This was measured on macOS arm64 with Docker 29.10.1, running the image
+  with `--read-only`, `--network none`, `--ipc none`,
+  `--user 65534:65534`, `--cap-drop ALL` and
+  `--security-opt no-new-privileges`:
+  - Writable as `nobody`:
+    - the tmpfs mounts the run adds;
+    - the character devices `null`, `zero`, `full`, `random`, `urandom`
+      and `tty`;
+    - `/dev/mqueue`, where `open(O_CREAT)` creates a message queue
+      that outlives the file descriptor;
+    - `/dev/ptmx`, whose master blocks a `read` until the run's
+      timeout;
+    - the process's own `/proc` entries, `/proc/self/mem` among them.
+  - `--ipc none` removes `/dev/shm`.
+  - A read-only tmpfs over `/dev/pts` and another over `/dev/mqueue`
+    remove the last two. `/dev/ptmx` then fails with "Read-only file
+    system".
+- **A prototype of this design works.** The target of §1–§4 was built
+  with cargo-fuzz 0.13.2 in a `rust:1.100.1` container (Debian trixie,
+  glibc 2.41). It ran in a container of the gate image with §3's flags,
+  from six session seeds:
+  - The replay of the seeds passed, with the seeds mounted read-only.
+  - Fuzzing for 120 seconds ran 2,717,675 inputs, about 22,000 per
+    second, with the reset of §4 before each one. Coverage rose from 381
+    to 736 edges, and the corpus from 6 to 625 entries. There was no
+    finding.
+  - The corpus left the container as §3.4 describes, with no writable
+    host mount.
+  - §4's check refused to run in a container with a writable root, and
+    in the confined container run as root.
+
+  A binary built on a GitHub runner (glibc 2.39) has not run in the image
+  yet. The implementing PR runs it in `build (ubuntu-latest)`, so a
+  failure there blocks only that PR.
+
+## Decision
+
+We will fuzz the SFTP request handlers with a new target,
+`sftp_handlers`, that runs only inside a disposable container of the
+attested gate image. The container leaves nothing of the host writable,
+and the target refuses to run without the confinement it relies on.
+Every execution of the target goes through one script, in CI and on a
+maintainer's machine.
+
+### 1. The target
+
+- `sftp_handlers` feeds its input to the helper's own `serve` as one
+  session's client byte stream, `SSH_FXP_INIT` first. The replies are
+  discarded.
+- The `sftp` target stays. It runs unconfined on any OS, so its
+  findings replay anywhere, and it fuzzes the parsers faster than the
+  session target does.
+- **Confined targets are named in one place.** `fuzz/Cargo.toml` lists
+  them under `[package.metadata.quantumssh] confined`. Today the list
+  is `sftp_handlers` alone. Every script and workflow that runs targets
+  reads that list.
+- **ADR-0060 §4's first rule changes for confined targets only.** A
+  confined target touches the filesystem, but only inside §3's
+  container, and never the network. Every other target keeps the rule
+  as written.
+
+### 2. How the target reaches the handlers
+
+- `quantumssh_core::fuzzing` gets one entry point,
+  `sftp_session(input, cwd)`, which calls `sftp::serve(input,
+  io::sink(), cwd)`. That call is the whole function. ADR-0060 §3
+  applies as written: `serve` is already `pub(crate)`, and nothing
+  becomes `pub`.
+
+### 3. The container
+
+The confined runs use the image the gates already pin. The script reads
+the reference from `tests/systemd/run_in_docker.sh`, as
+`tests/privsep/run_in_docker.sh` does, so a pin bump has one place to
+change. The image is verified with `tests/gate-image/verify.sh` on the
+host before any container of it runs (ADR-0059 §4).
+
+1. **Isolation.** Every container of the target runs with:
+   - `--network none`, `--ipc none`, `--read-only`;
+   - `--user 65534:65534`, `--cap-drop ALL` and
+     `--security-opt no-new-privileges`;
+   - `--pids-limit` and `--memory` caps;
+   - read-only tmpfs mounts over `/dev/pts` and `/dev/mqueue`.
+2. **Mounts.** The target binary and the input directories are mounted
+   read-only. No host path is mounted writable.
+3. **Writable inside.**
+   - `/scratch`, a tmpfs owned by the target's user, capped at 16 MiB.
+     It is the only place the handlers are meant to act on (§4).
+   - In a run that grows a corpus, `/work`, a second tmpfs, capped at
+     512 MiB, for the corpus and libFuzzer's artifacts.
+   - What §Context lists as left: the stateless character devices,
+     and the process's own `/proc` entries.
+4. **Results leave as data.** After libFuzzer exits, a shell in the
+   container writes the regular files directly under `/work/corpus` and
+   `/work/artifacts` to standard output, as a tar stream. Nothing else
+   goes into it: no symlink, no directory below those two, no other
+   file type. The libFuzzer process does not inherit that descriptor.
+   The host treats the stream as untrusted, because the fuzzed requests
+   can reach `/work`. It accepts only regular files with libFuzzer's
+   names, extracts them flat into fresh directories, and keeps neither
+   owner nor mode. libFuzzer's output and the program's stderr go to a
+   file on the host, as ADR-0060 §8 requires.
+
+### 4. Reset, fixture and the confinement check
+
+These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
+
+- **Before each input**, the target:
+  - restores owner write and search permission across `/scratch`;
+  - empties `/scratch`;
+  - writes a fixed tree under `/scratch/root`: a regular file, a
+    directory holding a file, an empty directory, a symlink to the file
+    and a symlink to the directory;
+  - serves the input with `/scratch/root` as the working directory, so
+    `~` and relative paths land in the tree.
+
+  `/scratch` is a mount point, so a fuzzed request cannot remove or
+  rename it. A fuzzed `SETSTAT` can take away its permissions, which is
+  why the reset restores them first.
+- **Before the first input**, the target checks the confinement it
+  relies on, and exits with an error unless all of these hold:
+  - it runs on Linux;
+  - its effective user is not root;
+  - `/` is mounted read-only (`statvfs`);
+  - `/scratch` is a tmpfs (`statfs`).
+
+  This check is not the confinement. It catches the accident that
+  matters: running the target on a host, for instance from ci.yml's
+  replay loop or a maintainer's `cargo fuzz run`. There, `/` is
+  writable or `/scratch` is missing, so the target exits before any
+  request reaches the handlers.
+- The checks call `rustix`, already in the graph through
+  `quantumssh-core`, as a direct dependency of the fuzz package. ADR-0060
+  §2 aligns its version with the root lockfile's.
+
+### 5. Builds
+
+- **In CI**, `scripts/fuzz-prepare.sh` builds every target on the host,
+  as today. Building runs none of them.
+- **On a maintainer's machine**, the script builds the target in a
+  container of the same gate image, from a copy of the checkout.
+  - That container has network, because it installs rustup (which
+    reads `rust-toolchain.toml`) and cargo-fuzz (by
+    `scripts/fuzz-prepare.sh`).
+  - It never runs the target.
+  - It produces a binary for the machine's Linux architecture, which is
+    the architecture Docker runs natively there.
+
+  On a Linux host, the host build works too.
+- **The gate image gains `g++`**, the C++ compiler libFuzzer's sources
+  need. This amends ADR-0059 §1's package list. It installs from the
+  same snapshot as everything else in the image. The change follows
+  ADR-0059 §5: one PR changes the Dockerfile, and once `main` has
+  published and attested the image, a second PR moves the pins.
+
+### 6. Where the target runs
+
+- **Every execution goes through `scripts/fuzz-confined.sh`**: the
+  replay of seeds and regressions, a time-boxed run, `cmin`, `tmin`, and
+  a maintainer's reproduction of a finding.
+- **`ci.yml`, `build (ubuntu-latest)`.** The replay loop skips confined
+  targets. A step after "Verify the gate image" replays them through the
+  script. A confined target missing from the list would run in the loop
+  and fail §4's check, so the required check goes red rather than
+  running it on the host. No required-check name changes.
+- **`fuzz.yml`.** The matrix keeps listing every target (ADR-0060 §9).
+  For a confined target, the job verifies the gate image, then fuzzes and
+  minimizes through the script. It keeps only `contents: read`, which is
+  enough for `verify.sh` (ADR-0059 §4). Its `paths` filter adds the new
+  script.
+- **Findings.** `scripts/fuzz-run.sh` encrypts what comes out of the
+  container as ADR-0060 §8 says. Regressions go to
+  `fuzz/regressions/sftp_handlers/`, and the replay in
+  `build (ubuntu-latest)` runs them.
+
+### 7. Seeds
+
+- `scripts/fuzz-seeds.py` writes the seeds, using only Python's standard
+  library, as it writes every other target's (ADR-0060 errata of
+  2026-11-06).
+- Each seed is a whole session over §4's tree, `INIT` first. Together
+  they reach every request type and extension that ADR-0041 implements.
+
+### 8. Documents
+
+- **Threat model §5.4.5.**
+  - The handlers become fuzzed by this ADR's target, inside the
+    confinement of §3.
+  - The last bullet's "Confinement is #270's" becomes #324's.
+- **`docs/operations.md`.** Its fuzzing section gets the recipe for
+  reproducing a confined finding through the script.
+- **`fuzz/README.md`** documents confined targets.
+- **The repository maps.** The `fuzz/` row of `CLAUDE.md` and the
+  fuzzing notes of `AGENTS.md` name the confined target.
+
+## Consequences
+
+### Positive
+
+- The SFTP request handlers get coverage-guided fuzzing every day, and
+  §5.4.5's test handle is fully met.
+- No host path is writable from inside the container, in CI or on a
+  maintainer's machine. A fuzzed request can reach the scratch tmpfs,
+  `/work`, a few stateless devices and its own process.
+- The target fails closed. Run outside the container, it stops before
+  the first request.
+- Each input starts from the same tree, so a reproducer replays alone.
+- The shipped code does not change.
+
+### Negative
+
+- **Docker is required** to run this target anywhere, the replay of its
+  regressions included. A maintainer without Docker cannot reproduce its
+  findings.
+- **The gate image grows** by a C++ compiler that only the maintainer's
+  build uses, and moves its pin by ADR-0059 §5's two PRs.
+- **Two build environments.** CI builds on the Ubuntu runner, and a
+  maintainer builds in the gate image. Both use the toolchain
+  `rust-toolchain.toml` pins and the same lockfile.
+- **Linux only.** The handlers are fuzzed on Linux. Their one branch for
+  other systems, `is_link_unsupported`'s errno list without `EPERM`,
+  which `RENAME` uses (`sftp.rs` L909), is not.
+- **What a fuzzed request can still reach inside the container.**
+  - `/work`: it can add, change or remove corpus entries and
+    artifacts. They are data the next run treats as untrusted inputs.
+    The tmpfs cap bounds them, and §3.4's checks keep them from reaching
+    the host.
+  - Its own `/proc` entries: a write to `/proc/self/mem` would corrupt
+    the fuzzing process. The fuzzer cannot learn such a path from the
+    code under test, since path resolution happens in the kernel. If one
+    ever turns up, triage sees the path in the reproducer and rejects it
+    as a false finding.
+- **One branch depends on the clock.** `ls_date` picks the `READDIR`
+  longname's date format from the file's mtime and the current time
+  (`sftp.rs` L993). A fuzzed `SETSTAT` can set that mtime. Only the
+  format of one string depends on it. Still, ADR-0060 §4's rule "Control
+  flow depends only on the input" does not fully hold for this target.
+
+### Neutral
+
+- The fuzz package gets one more direct dependency, `rustix`, which was
+  already in its graph.
+- The confined target adds one more job to the daily matrix.
+
+## Alternatives considered
+
+### Alternative 1: Landlock inside the target
+
+It needs no container, and the target could restrict itself at
+startup. It was not chosen because Landlock cannot restrict `chmod`,
+`chown` or `utime`, which `SETSTAT` calls (§Context). It is also
+Linux-only, so a maintainer's macOS machine would need a second
+mechanism anyway.
+
+### Alternative 2: user and mount namespaces (`unshare`, bubblewrap)
+
+They would give the same filesystem view as a container, without an
+image. They were not chosen because:
+
+- Ubuntu 24.04 restricts unprivileged user namespaces by default.
+- They do not exist on macOS, where Docker runs a Linux VM anyway.
+- Docker gives the same namespaces, plus a read-only root, dropped
+  capabilities and an image whose provenance the gates already verify.
+
+### Alternative 3: wait for privilege separation (#43)
+
+It was #270's third candidate. #43 closed without confining the helper
+beyond its account (§Context), so there is nothing to wait for.
+
+### Alternative 4: rewrite paths, or a fake filesystem, under `cfg(fuzzing)`
+
+Prefixing every path with the scratch directory, or swapping `std::fs`
+for an in-memory filesystem, would need no OS confinement. It was not
+chosen because the handlers under test would then be a different code
+path from the one that ships, which ADR-0060 §3 rules out. Path
+resolution by the kernel is exactly what the handlers leave to it, and
+what the fuzzing has to exercise.
+
+### Alternative 5: a writable host mount for the corpus and the artifacts
+
+It is simpler than §3.4's stream. It was not chosen because the fuzzed
+requests can reach every writable mount. A writable host directory
+would let them write to the host, without the tmpfs cap on the space
+they use.
+
+### Alternative 6: Seatbelt (`sandbox-exec`) for native runs on macOS
+
+It would let a maintainer run the target natively. It was not chosen
+because `sandbox-exec` is deprecated. It would also be a second
+confinement mechanism, with different semantics, to keep correct
+beside the container.
+
+### Alternative 7: a Rust image for the maintainer's build
+
+A `rust:<version>` image already has a C++ compiler. It was not chosen
+because it names a Rust version outside `rust-toolchain.toml`, which
+ADR-0039 rules out. It would also be a second image to pin and verify.
+
+### Alternative 8: confine the shipped helper first, then fuzz it
+
+This would cover the threat model's other half at the same time. It was
+not chosen because it changes what the shipped helper can do, which is
+#324's to design, probably as an RFC. Fuzzing the handlers as they ship
+does not need it.
+
+## Links
+
+- Issues: #270 (this ADR), #324 (confining the shipped helper), #248
+  (Phase 3).
+- Threat model §5.4.5; ADR-0041 §4; ADR-0059 §1, §4 and §5; ADR-0060
+  §2–§9; ADR-0039.
+- Landlock, current limitations:
+  <https://docs.kernel.org/userspace-api/landlock.html>.
+- Ubuntu's restriction of unprivileged user namespaces:
+  <https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007>,
+  and its default in <https://bugs.launchpad.net/bugs/2046477>.
