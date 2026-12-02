@@ -81,7 +81,8 @@ Facts that shape the design (checked on 2026-12-02):
       that outlives the file descriptor;
     - `/dev/ptmx`, whose master blocks a `read` until the run's
       timeout;
-    - the process's own `/proc` entries, `/proc/self/mem` among them.
+    - the `/proc` entries of every process running as `nobody`,
+      `/proc/self/mem` among them.
   - `--ipc none` removes `/dev/shm`.
   - A read-only tmpfs over `/dev/pts` and another over `/dev/mqueue`
     remove the last two. `/dev/ptmx` then fails with "Read-only file
@@ -99,6 +100,10 @@ Facts that shape the design (checked on 2026-12-02):
     with no writable host mount.
   - §4's check refused to run in a container with a writable root, and
     in the confined container run as root.
+  - With the processes of §3, item 4, ten seconds of fuzzing and then a
+    merge kept 294 of 323 corpus entries. `TMPDIR` pointed inside the
+    corpus tmpfs. Without it, the merge stopped with "failed to write to
+    the control file: /tmp/libFuzzerTemp.Merge21.txt".
 
   A binary built on a GitHub runner (glibc 2.39) has not run in the image
   yet. The implementing PR runs it in `build (ubuntu-latest)`, so a
@@ -148,40 +153,66 @@ host before any container of it runs (ADR-0059 §4).
 
 1. **Isolation.** Every container of the target runs with:
    - `--network none`, `--ipc none`, `--read-only`;
-   - `--user 65534:65534`, `--cap-drop ALL` and
-     `--security-opt no-new-privileges`;
-   - `--pids-limit` and `--memory` caps;
-   - read-only tmpfs mounts over `/dev/pts` and `/dev/mqueue`.
+   - `--user 65533:65533` for its first process (item 4), `--cap-drop ALL`
+     and `--security-opt no-new-privileges`;
+   - read-only tmpfs mounts over `/dev/pts` and `/dev/mqueue`;
+   - a `--pids-limit` cap, with room for the child process that
+     libFuzzer's merge starts through `/bin/sh`;
+   - a `--memory` cap at least the sum of libFuzzer's `-rss_limit_mb`
+     (2048 MiB, ADR-0060 §5) and both tmpfs caps (528 MiB), with
+     headroom: 3 GiB today. tmpfs pages count against the same limit, so
+     a lower cap would let the kernel's OOM killer act before libFuzzer's
+     own limit does.
 2. **Mounts.** The target binary and the input directories are mounted
    read-only. No host path is mounted writable.
 3. **Writable inside.**
-   - `/scratch`, a tmpfs owned by the target's user, capped at 16 MiB.
-     It is the only place the handlers are meant to act on (§4).
-   - In a run that grows a corpus, a second tmpfs, capped at 512 MiB,
-     for the corpus and libFuzzer's artifacts. The script mounts it at a
-     path it draws at random for each run, `/work-<32 hex digits>`, so
-     the handlers cannot name it. A fuzzed path comes from the mutator,
-     which sees only coverage. The replies are discarded, and the
-     kernel's path resolution is not instrumented, so no comparison
-     feeds the name back. The corpus therefore stays out of the state
-     one input can leave for the next. §3.4's bounds do not depend on
-     the name staying unknown.
+   - `/scratch`, a tmpfs owned by the fuzzing user, `65534`, capped at
+     16 MiB. It is the only place the handlers are meant to act on (§4).
+   - In a run that grows or minimizes a corpus, a second tmpfs, capped
+     at 512 MiB, for the corpus, libFuzzer's artifacts and its temporary
+     files. `TMPDIR` points inside it, because the merge behind `cmin`
+     writes a control file there and fails on the read-only `/tmp`.
+     - The script mounts this tmpfs at a path it draws at random for each
+       run, `/work-<32 hex digits>`, so the handlers cannot name it.
+     - A fuzzed path comes from the mutator, which sees only coverage.
+       The replies are discarded, and the kernel's path resolution is not
+       instrumented, so no comparison feeds the name back.
+     - The corpus therefore stays out of the state one input can leave
+       for the next.
+     - Item 5's bounds do not depend on the name staying unknown.
    - What §Context lists as left: the stateless character devices,
-     and the process's own `/proc` entries.
-4. **Results leave as data, within fixed bounds.** Every run sets
-   libFuzzer's `-max_len`, the largest input it generates or writes.
-   After libFuzzer exits, a shell in the container writes to standard
-   output, as a tar stream, the regular files directly under the corpus
-   and artifact directories whose size is at most `-max_len`. Nothing
-   else goes into it: no symlink, no directory below those two, no
-   other file type, no larger file. The libFuzzer process does not
-   inherit that descriptor.
+     and the `/proc` entries of the fuzzing user's processes. Item 4
+     makes those libFuzzer's own.
+4. **Processes.** The container's first process is `sleep infinity`,
+   running as a second non-root user, `65533`, that owns nothing
+   writable. Each step runs as its own `docker exec --user 65534:65534`:
+   - first the replay, the fuzzing or the merge;
+   - then, once that step has exited, the export.
 
-   The host treats the stream as untrusted and enforces the bounds
-   again before it writes anything. A tmpfs cap bounds the pages in
-   use, not a file's logical size: a `SETSTAT` of the size, or a
-   `WRITE` at a large offset, makes a sparse file far larger than the
-   cap. The host accepts only:
+   While fuzzed requests run, the only processes of their user are
+   libFuzzer's own, the merge's child included. A request therefore
+   cannot open another process's `/proc` entries, such as the
+   descriptors of the export's stream, which does not exist yet, or the
+   first process's working directory.
+
+   Measured on the same setup:
+   - with a shell as the first process, running as the fuzzing user, a
+     write to `/proc/1/fd/1` reached that shell's standard output;
+   - with the first process running as `65533`, the same write fails
+     with "Permission denied", and so does listing `/proc/1/fd`.
+5. **Results leave as data, within fixed bounds.** Every run sets
+   libFuzzer's `-max_len`, the largest input it generates or writes.
+   The export writes to standard output, as a tar stream, the regular
+   files directly under the corpus and artifact directories whose size
+   is at most `-max_len`. Nothing else goes into it: no symlink, no
+   directory below those two, no other file type, no larger file.
+
+   **The host's checks are the boundary.** The filter inside only keeps
+   the stream small. The host treats the stream as untrusted and
+   enforces the bounds again before it writes anything. A tmpfs cap
+   bounds the pages in use, not a file's logical size: a `SETSTAT` of
+   the size, or a `WRITE` at a large offset, makes a sparse file far
+   larger than the cap. The host accepts only:
    - regular members, never sparse ones;
    - members of at most `-max_len` bytes, each with one of libFuzzer's
      names;
@@ -190,13 +221,17 @@ host before any container of it runs (ADR-0059 §4).
 
    It extracts them flat into fresh directories and keeps neither
    owner nor mode.
-
-   libFuzzer's output and the program's stderr go to a file on the
-   host, as ADR-0060 §8 requires. That output is bounded too, because a
-   fuzzed `WRITE` to `/dev/stderr` lands in it. The host keeps at most
-   a fixed amount of it, from the beginning and from the end, where
-   libFuzzer prints its start and a finding's report. It drops the
-   middle.
+6. **libFuzzer's output.** libFuzzer's output and the program's stderr
+   reach the host through the fuzzing step's own streams. They go to a
+   file there, as ADR-0060 §8 requires.
+   - The host keeps at most a fixed amount of that output, from the
+     beginning and from the end, where libFuzzer prints its start and a
+     finding's report. It drops the middle.
+   - The bound is there because a fuzzed `WRITE` to `/dev/stderr` lands
+     in that output. For the same reason the text is untrusted.
+   - Whether a run found something is decided by the step's exit status
+     and the artifacts, never by the text. An exit by signal with no
+     artifact, such as an OOM kill, still fails the run.
 
 ### 4. Reset, fixture and the confinement check
 
@@ -215,9 +250,10 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   `/scratch` is a mount point, so a fuzzed request cannot remove or
   rename it. A fuzzed `SETSTAT` can take away its permissions, which is
   why the reset restores them first. The reset covers `/scratch` only.
-  The corpus is out of the handlers' reach (§3.3). Besides `/scratch`,
-  a request can write only to the stateless character devices and to
-  the process's own `/proc` entries, which §Consequences covers.
+  The corpus is out of the handlers' reach (§3, item 3). Besides
+  `/scratch`, a request can write only to the stateless character
+  devices and to the `/proc` entries of libFuzzer's own processes
+  (§3, item 4), which §Consequences covers.
 - **Before the first input**, the target checks the confinement it
   relies on, and exits with an error unless all of these hold:
   - it runs on Linux;
@@ -304,8 +340,8 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   §5.4.5's test handle is fully met.
 - No host path is writable from inside the container, in CI or on a
   maintainer's machine. A fuzzed request can reach the scratch tmpfs,
-  a few stateless devices and its own process. It reaches the corpus
-  only if it guesses a 128-bit name.
+  a few stateless devices and libFuzzer's own processes. It reaches the
+  corpus only if it guesses a 128-bit name.
 - The target fails closed. Run outside the container, it stops before
   the first request.
 - Each input starts from the same tree, with the corpus out of reach,
@@ -330,9 +366,9 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
     - It could then change corpus entries, which the next run treats as
       untrusted inputs.
     - It could leave state for a later input.
-    - §3.4's bounds keep anything it writes there from reaching the
+    - §3's export bounds keep anything it writes there from reaching the
       host.
-  - Its own `/proc` entries.
+  - The `/proc` entries of libFuzzer's own processes.
     - A write there persists across inputs, so a reproducer that relies
       on one would not replay alone.
     - A write to `/proc/self/mem` would corrupt the fuzzing process.
@@ -388,10 +424,10 @@ what the fuzzing has to exercise.
 
 ### Alternative 5: a writable host mount for the corpus and the artifacts
 
-It is simpler than §3.4's stream. It was not chosen because the fuzzed
-requests can reach every writable mount they can name. A writable
-host directory would let them write to the host, where neither §3.4's
-bounds nor a tmpfs cap apply.
+It is simpler than §3's export stream. It was not chosen because the
+fuzzed requests can reach every writable mount they can name. A
+writable host directory would let them write to the host, where neither
+§3's bounds nor a tmpfs cap apply.
 
 ### Alternative 6: Seatbelt (`sandbox-exec`) for native runs on macOS
 
