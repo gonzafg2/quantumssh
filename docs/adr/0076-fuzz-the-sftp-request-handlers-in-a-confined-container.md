@@ -100,6 +100,10 @@ Facts that shape the design (checked on 2026-12-02):
     second, with the reset of §4 before each one. Coverage rose from 381
     to 736 edges, and the corpus from 6 to 625 entries. There was no
     finding.
+  - That prototype stayed in `/`, so relative paths missed the fixed
+    tree. With §4's change of working directory, coverage rose:
+    - the seeds alone reached 395 edges instead of 381;
+    - 60 seconds of fuzzing reached 765 instead of 729.
   - The corpus left the container as a tar stream on standard output,
     with no writable host mount.
   - §4's check refused to run in a container with a writable root, and
@@ -195,12 +199,14 @@ host before any container of it runs (ADR-0059 §4).
    - first the replay, the fuzzing or the merge;
    - then, once that step has exited, the export.
 
-   The fuzzing step runs with `/` as its working directory
-   (`docker exec -w /`), and gets the corpus and artifact paths as
-   absolute arguments. `/proc/self/cwd` and `/proc/self/root` then
-   resolve to `/`, so no fixed `/proc` path leads into the corpus
-   tmpfs. The one exception, a file libFuzzer holds open during a
-   merge, is in §Consequences.
+   The fuzzing step starts in `/` (`docker exec -w /`) and gets the
+   corpus and artifact paths as absolute arguments. Before each input,
+   the target moves into `/scratch/root` (§4).
+   - `/proc/self/cwd` therefore resolves into `/scratch`.
+   - `/proc/self/root` resolves to `/`.
+   - So no fixed `/proc` path leads into the corpus tmpfs. The one
+     exception, a file libFuzzer holds open during a merge, is in
+     §Consequences.
 
    While fuzzed requests run, the only processes of their user are
    libFuzzer's own, the merge's child included. A request therefore
@@ -251,18 +257,28 @@ host before any container of it runs (ADR-0059 §4).
 These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 
 - **Before each input**, the target:
-  - restores owner read, write and search permission on `/scratch` and
-    every directory below it;
+  - sets the mode of `/scratch` and of every directory below it to
+    `0700`;
   - empties `/scratch`;
   - writes a fixed tree under `/scratch/root`: a regular file, a
     directory holding a file, an empty directory, a symlink to the file
     and a symlink to the directory;
-  - serves the input with `/scratch/root` as the working directory, so
-    `~` and relative paths land in the tree.
+  - changes the process's working directory to `/scratch/root`;
+  - serves the input with `/scratch/root` as `serve`'s `cwd`.
+
+  The last two steps are what the helper does: it changes into the home
+  directory and passes that directory to `serve`
+  (`run_server_if_requested`, `sftp.rs` L103). Both are needed. `cwd`
+  resolves only `~` and relative `REALPATH`s, and every other handler
+  passes a relative path to the kernel as sent (ADR-0041 §4), which
+  resolves it against the process's working directory.
 
   `/scratch` is a mount point, so a fuzzed request cannot remove or
-  rename it. A fuzzed `SETSTAT` can take away its permissions, which is
-  why the reset restores them first. The reset covers `/scratch` only.
+  rename it. A fuzzed `SETSTAT` can change its mode: it can take away
+  the owner's permissions, or set the setgid bit, which `mkdir` would
+  pass on to the tree the reset writes. That is why the reset sets the
+  mode outright rather than adding bits. The reset covers `/scratch`
+  only.
   The corpus is out of the handlers' reach (§3, item 3). Besides
   `/scratch`, a request can write only to the stateless character
   devices and to the `/proc` entries of libFuzzer's own processes
