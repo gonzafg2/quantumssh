@@ -5,7 +5,11 @@
 - **Deciders:** Project lead
 - **Related:**
   - [#270](https://github.com/gonzafg2/quantumssh/issues/270), which this ADR closes. Its scope was settled on 2026-12-02: the fuzzing harness only. Confining the shipped helper is [#324](https://github.com/gonzafg2/quantumssh/issues/324).
-  - Supersedes, for confined targets only, the rule "No target touches the filesystem or the network" of [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4. The rule keeps holding for every other target (§1). §5's findings, §7's CI and §8's encryption apply as written, with the changes §6 and §7 below list.
+  - Supersedes, for confined targets only, two rules of [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §4:
+    - "No target touches the filesystem or the network" (§1);
+    - "Control flow depends only on the input", which `ls_date`'s use of the clock breaks for this target (§Consequences).
+
+    Both rules keep holding for every other target. ADR-0060's §5 (findings), §7 (CI) and §8 (encryption) apply as written, with the changes this ADR's §6 and §7 list.
   - Supersedes the packages bullet of [ADR-0059](0059-gate-image-published-to-ghcr.md) §1: the gate image also installs `g++` and `python3` (§5).
   - Neither ADR's text is edited. Each one's Status field names the part this ADR supersedes, as the Status fields of ADR-0010, ADR-0020 and ADR-0021 do.
   - The [threat model](../threat-model.md) §5.4.5, whose test handle is only half met until the handlers are fuzzed. The implementing PR updates its text (§8).
@@ -130,10 +134,12 @@ maintainer's machine.
   them under `[package.metadata.quantumssh] confined`. Today the list
   is `sftp_handlers` alone. Every script and workflow that runs targets
   reads that list.
-- **ADR-0060 §4's first rule changes for confined targets only.** A
-  confined target touches the filesystem, but only inside §3's
-  container, and never the network. Every other target keeps the rule
-  as written.
+- **ADR-0060 §4's rules change for confined targets only.**
+  - A confined target touches the filesystem, but only inside §3's
+    container, and never the network.
+  - Its control flow may depend on the clock where §Consequences says.
+
+  Every other target keeps both rules as written.
 
 ### 2. How the target reaches the handlers
 
@@ -188,6 +194,13 @@ host before any container of it runs (ADR-0059 §4).
    writable. Each step runs as its own `docker exec --user 65534:65534`:
    - first the replay, the fuzzing or the merge;
    - then, once that step has exited, the export.
+
+   The fuzzing step runs with `/` as its working directory
+   (`docker exec -w /`), and gets the corpus and artifact paths as
+   absolute arguments. `/proc/self/cwd` and `/proc/self/root` then
+   resolve to `/`, so no fixed `/proc` path leads into the corpus
+   tmpfs. The one exception, a file libFuzzer holds open during a
+   merge, is in §Consequences.
 
    While fuzzed requests run, the only processes of their user are
    libFuzzer's own, the merge's child included. A request therefore
@@ -302,7 +315,7 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   script. A confined target missing from the list would run in the loop
   and fail §4's check, so the required check goes red rather than
   running it on the host. No required-check name changes.
-- **`fuzz.yml`.** The matrix keeps listing every target (ADR-0060 §9).
+- **`fuzz.yml`.** The matrix keeps listing every target (ADR-0060 §7).
   For a confined target, the job verifies the gate image, then fuzzes and
   minimizes through the script. It keeps only `contents: read`, which is
   enough for `verify.sh` (ADR-0059 §4). Its `paths` filter adds the new
@@ -341,7 +354,8 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 - No host path is writable from inside the container, in CI or on a
   maintainer's machine. A fuzzed request can reach the scratch tmpfs,
   a few stateless devices and libFuzzer's own processes. It reaches the
-  corpus only if it guesses a 128-bit name.
+  corpus only if it guesses a 128-bit name. During a merge, it can also
+  reach the one control file libFuzzer holds open.
 - The target fails closed. Run outside the container, it stops before
   the first request.
 - Each input starts from the same tree, with the corpus out of reach,
@@ -372,6 +386,11 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
     - A write there persists across inputs, so a reproducer that relies
       on one would not replay alone.
     - A write to `/proc/self/mem` would corrupt the fuzzing process.
+    - During a merge, libFuzzer holds its control file open while each
+      input runs (`FuzzerMerge.cpp` L220–268 in `libfuzzer-sys` 0.4.13),
+      so `/proc/self/fd/<n>` reaches that one file. Writing to it can
+      only spoil that merge's result. That result leaves the container
+      under §3's export bounds, like any other output.
     - The fuzzer cannot learn such a path from the code under test,
       since path resolution happens in the kernel. If one ever turns
       up, triage sees the path in the reproducer and rejects it as a
@@ -379,8 +398,10 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 - **One branch depends on the clock.** `ls_date` picks the `READDIR`
   longname's date format from the file's mtime and the current time
   (`sftp.rs` L993). A fuzzed `SETSTAT` can set that mtime. Only the
-  format of one string depends on it. Still, ADR-0060 §4's rule "Control
-  flow depends only on the input" does not fully hold for this target.
+  format of one string depends on it. ADR-0060 §4's rule "Control flow
+  depends only on the input" therefore does not fully hold for this
+  target, which is why this ADR supersedes it for confined targets
+  (Related).
 
 ### Neutral
 
