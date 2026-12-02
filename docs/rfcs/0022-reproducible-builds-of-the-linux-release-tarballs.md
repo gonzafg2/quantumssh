@@ -1,6 +1,6 @@
 # RFC 0022: Reproducible builds of the Linux release tarballs
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-02). The project lead shortened the 14-day comment period on [#331](https://github.com/gonzafg2/quantumssh/pull/331), with the reason stated there (`docs/rfcs/README.md`, step 5).
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-02
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
