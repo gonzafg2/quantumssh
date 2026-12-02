@@ -45,12 +45,16 @@ ARG OPENSSH_CLIENT_VERSION=1:10.6p1-1
 # OpenSSL is part of the string, so it pins the library build as well.
 ARG SSH_V_EXPECTED="OpenSSH_10.6p1 Debian-1, OpenSSL 3.6.5 29 Sep 2026"
 
-# The interop gate's packages, then the systemd test's; only the client is
-# named by version, the snapshot freezes the rest. The interop gate builds
-# the workspace inside this image on pull requests: ca-certificates and curl
-# are what dtolnay/rust-toolchain needs to install rustup, and gcc and
-# libc6-dev are the linker and C runtime cargo links with. The systemd test
-# needs systemd as PID 1 and procps. apt-get update fails on any missing
+# The interop gate's packages, then the systemd test's, then the confined
+# fuzz target's; only the client is named by version, the snapshot freezes
+# the rest. The interop gate builds the workspace inside this image on pull
+# requests: ca-certificates and curl are what dtolnay/rust-toolchain needs
+# to install rustup, and gcc and libc6-dev are the linker and C runtime
+# cargo links with. The systemd test needs systemd as PID 1 and procps. A
+# maintainer builds the confined fuzz target in this image (ADR-0076 §5):
+# g++ compiles libFuzzer's C++ sources, and python3 runs
+# scripts/align-fuzz-lock.py, which needs 3.11 or later for tomllib; the
+# build below asserts that. apt-get update fails on any missing
 # index (by default it warns and goes on), and both it and the download are
 # retried (retry.sh); the install then runs from the verified cache. A
 # client that does not match the pin fails the build, so no such image is
@@ -59,7 +63,8 @@ ARG SSH_V_EXPECTED="OpenSSH_10.6p1 Debian-1, OpenSSL 3.6.5 29 Sep 2026"
 # hadolint ignore=DL3008,SC3054
 RUN --mount=type=bind,source=retry.sh,target=/usr/local/sbin/retry \
     pkgs=(ca-certificates curl gcc libc6-dev "openssh-client=${OPENSSH_CLIENT_VERSION}" \
-        systemd systemd-sysv procps); \
+        systemd systemd-sysv procps \
+        g++ python3); \
     retry apt-get update --error-on=any; \
     retry apt-get install -y --no-install-recommends --download-only "${pkgs[@]}"; \
     apt-get install -y --no-install-recommends "${pkgs[@]}"; \
@@ -71,6 +76,9 @@ RUN --mount=type=bind,source=retry.sh,target=/usr/local/sbin/retry \
         || { echo "mlkem768x25519-sha256 not offered by this client" >&2; exit 1; }; \
     ssh -Q key | grep -qx ssh-mldsa44-ed25519 \
         || { echo "ssh-mldsa44-ed25519 not offered by this client" >&2; exit 1; }; \
+    python3 -c 'import tomllib' \
+        || { echo "python3 has no tomllib, which align-fuzz-lock.py needs" >&2; exit 1; }; \
+    g++ --version > /dev/null; \
     mkdir -p /usr/share/quantumssh-gate; \
     printf '%s\n' "$ssh_v" > /usr/share/quantumssh-gate/ssh-version; \
     dpkg-query -W -f '${source:Package}=${source:Version}\n' | LC_ALL=C sort -u \
