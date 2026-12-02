@@ -1,7 +1,7 @@
 # ADR 0077: The SFTP helper is confined by its account alone, in both modes
 
-- **Status:** Proposed
-- **Date:** — (set on acceptance; drafted 2026-12-02)
+- **Status:** Accepted
+- **Date:** 2026-12-02 (accepted with the PR that adds it and applies its text, [#329](https://github.com/gonzafg2/quantumssh/pull/329); drafted 2026-12-02)
 - **Deciders:** Project lead
 - **Related:**
   - Closes [#324](https://github.com/gonzafg2/quantumssh/issues/324), which asked whether, and how, the SFTP helper confines what a session reaches in production. It was split from [#270](https://github.com/gonzafg2/quantumssh/issues/270), whose confinement of the fuzz harness is [ADR-0076](0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md).
