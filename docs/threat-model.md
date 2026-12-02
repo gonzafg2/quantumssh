@@ -1439,8 +1439,11 @@ repeating it.
 - **Continuous fuzzing ([ADR-0060](/docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)).** cargo-fuzz runs on the pinned
   stable toolchain, with no sanitizer, over a target for every
   pre-authentication parser, SFTP framing and field parsing, terminal
-  modes, and the channel layer's inbound messages and window
-  arithmetic.
+  modes, the channel layer's inbound messages and window arithmetic,
+  and the records the account-mode launcher reads (ADR-0063 §6). The
+  SFTP request handlers are fuzzed only in a confined container of the
+  gate image
+  ([ADR-0076](/docs/adr/0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md)).
   - Every PR builds every target and replays its seeds and
     regressions, and `main` is fuzzed every day.
   - A finding is encrypted to the security key before it leaves the

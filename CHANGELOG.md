@@ -26,6 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ci.yml replays its seeds and regressions on every PR, and fuzz.yml
     fuzzes it with the other targets.
 
+### Changed
+
+- Documentation: the SFTP helper is confined by its account alone, in
+  both modes
+  ([ADR-0077](docs/adr/0077-the-sftp-helper-is-confined-by-its-account-alone.md),
+  #324). Threat model §5.4.5 and §7, and `docs/deployment.md`'s "Account
+  mode", say that an account whose shell is `nologin` cannot open a
+  shell but still reaches every path its account can over SFTP.
+  QuantumSSH has no counterpart to OpenSSH's `ChrootDirectory`.
+
 ### Security
 
 - `curve25519-dalek` 5.1.0, past
