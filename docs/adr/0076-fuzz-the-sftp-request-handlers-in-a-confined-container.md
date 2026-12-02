@@ -199,6 +199,12 @@ host before any container of it runs (ADR-0059 §4).
    - first the replay, the fuzzing or the merge;
    - then, once that step has exited, the export.
 
+   The export runs whatever the first step's exit status, a finding's
+   included: a finding's reproducer is in the artifact directory, and
+   the container's tmpfs mounts go with the container. The script
+   records the first step's status, runs the export, and only then
+   fails the run if that status was a failure.
+
    The fuzzing step starts in `/` (`docker exec -w /`) and gets the
    corpus and artifact paths as absolute arguments. Before each input,
    the target moves into `/scratch/root` (§4).
@@ -258,7 +264,9 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 
 - **Before each input**, the target:
   - sets the mode of `/scratch` and of every directory below it to
-    `0700`;
+    `0700`, each directory before it lists what that directory holds,
+    so a fuzzed mode of `0000` on a subdirectory does not stop the
+    walk;
   - empties `/scratch`;
   - writes a fixed tree under `/scratch/root`: a regular file, a
     directory holding a file, an empty directory, a symlink to the file
@@ -360,6 +368,10 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
 - **`fuzz/README.md`** documents confined targets.
 - **The repository maps.** The `fuzz/` row of `CLAUDE.md` and the
   fuzzing notes of `AGENTS.md` name the confined target.
+- **The `fuzzing` module's comment** (`crates/quantumssh-core/src/fuzzing.rs`
+  L5–7) says that no entry point touches the filesystem. It names
+  `sftp_session` as the one that does, and says that only a confined
+  target calls it.
 
 ## Consequences
 
@@ -390,7 +402,7 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   `rust-toolchain.toml` pins and the same lockfile.
 - **Linux only.** The handlers are fuzzed on Linux. Their one branch for
   other systems, `is_link_unsupported`'s errno list without `EPERM`,
-  which `RENAME` uses (`sftp.rs` L909), is not.
+  which `RENAME` uses (`sftp.rs` L912), is not.
 - **What a fuzzed request can still reach inside the container.**
   - The corpus tmpfs, but only if it guesses a 128-bit name.
     - It could then change corpus entries, which the next run treats as
