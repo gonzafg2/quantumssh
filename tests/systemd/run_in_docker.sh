@@ -13,7 +13,7 @@ set -euo pipefail
 
 # The gate image's OCI index, pinned by digest; interop.yml pins the same
 # one, and verify.sh fails unless the two match.
-image=ghcr.io/gonzafg2/quantumssh-gate@sha256:88a4c0e68037c080d0430f88f63847b9fd7c5c1f369798a9c5233a0b6c903b1e
+image=ghcr.io/gonzafg2/quantumssh-gate@sha256:241d7b827bad7a831a2412ae83a70816ef10fcd38b64c051d1e37a49ffefb7e6
 
 mounts=(-v "$PWD":/src:ro)
 env=()
