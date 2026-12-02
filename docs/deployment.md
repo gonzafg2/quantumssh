@@ -380,6 +380,17 @@ To keep every session from gaining privilege, add
 `NoNewPrivileges=yes` with `sudo systemctl edit quantumssh`. The cost
 is `sudo` in every session.
 
+**SFTP reaches what the account reaches.** An account whose shell is
+`/usr/sbin/nologin` cannot run a command or a shell, but it can still
+use SFTP, which runs the binary's own server
+([RFC-0020](rfcs/0020-privilege-separation-root-launcher-and-session-helper.md)
+§5). Its SFTP sessions reach every path the account can read or write,
+because QuantumSSH confines SFTP to no directory and has no counterpart
+to OpenSSH's `ChrootDirectory`
+([ADR-0077](adr/0077-the-sftp-helper-is-confined-by-its-account-alone.md)).
+To limit what such an account reaches, narrow its own permissions: file
+modes, groups and ACLs.
+
 **Session keyrings.** Each session joins a kernel session keyring of
 its own, so a key that one session links into it is out of reach of the
 other sessions and of the network server

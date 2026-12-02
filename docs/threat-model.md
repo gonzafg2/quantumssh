@@ -1204,9 +1204,13 @@ so there is no confinement to escape.
 - The helper runs as the service account in service-account mode. In
   account mode it runs as the listed account, after ADR-0065's
   identity change. In both modes nothing confines it beyond that
-  account: any path the account can reach is reachable, which is the
-  access a `shell` session already has. Confinement is
-  [#324](https://github.com/gonzafg2/quantumssh/issues/324)'s.
+  account, by design (§2.5, §8.8;
+  [ADR-0077](/docs/adr/0077-the-sftp-helper-is-confined-by-its-account-alone.md)):
+  any path the account can reach is reachable, which is the access
+  a `shell` session already has. An account whose shell is
+  `nologin` cannot open a shell, but its SFTP sessions still reach
+  every path the account can. QuantumSSH has no counterpart to
+  OpenSSH's `ChrootDirectory`.
 
 ### 5.5 Server lifecycle and operations
 
@@ -1622,6 +1626,11 @@ operators must account for. The principal items, by category, are:
     others. Docker's default profile denies all three system calls.
   - **The advice.** Under such a filter, keep no secret in the session
     keyring of an account-mode session.
+- **SFTP-only accounts are not jailed** (§5.4.5, ADR-0077). In
+  account mode, an account whose shell is `nologin` cannot open a
+  shell, but its SFTP sessions reach every path the account can
+  read or write. The bound is the account's own permissions:
+  file modes, groups and ACLs on what it should not reach.
 - **Cryptographic primitives might be broken** (ML-KEM, X25519,
   Ed25519, AES-GCM, ChaCha20-Poly1305, SHA-2 family). The hybrid
   posture means *both* asymmetric primitives must fall for the
