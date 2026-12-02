@@ -274,12 +274,16 @@ These live in `fuzz/src/lib.rs`, the harness, not in `quantumssh-core`.
   - changes the process's working directory to `/scratch/root`;
   - serves the input with `/scratch/root` as `serve`'s `cwd`.
 
-  The last two steps are what the helper does: it changes into the home
-  directory and passes that directory to `serve`
-  (`run_server_if_requested`, `sftp.rs` L103). Both are needed. `cwd`
-  resolves only `~` and relative `REALPATH`s, and every other handler
-  passes a relative path to the kernel as sent (ADR-0041 §4), which
-  resolves it against the process's working directory.
+  The last two steps are what the helper does:
+  - `run_server_if_requested` changes into the home directory
+    (`sftp.rs` L109–116);
+  - `serve_stdio` then reads the working directory and passes it to
+    `serve` as `cwd` (`sftp.rs` L124–128).
+
+  Both are needed. `cwd` resolves only `~` and relative `REALPATH`s,
+  and every other handler passes a relative path to the kernel as sent
+  (ADR-0041 §4), which resolves it against the process's working
+  directory.
 
   `/scratch` is a mount point, so a fuzzed request cannot remove or
   rename it. A fuzzed `SETSTAT` can change its mode: it can take away
