@@ -100,20 +100,24 @@ per-connection limits that §2.8 claims.
 
 - **A finding that holds and affects `v0.4.0`** is handled as a report
   under `SECURITY.md`. It is triaged in a draft GitHub security
-  advisory and fixed in the advisory's temporary private fork. The
-  fixed release and the advisory come out before the report, with a
-  CVE when one is warranted.
+  advisory and fixed in the advisory's temporary private fork. Its
+  advisory comes out before the report: with the fixed release unless
+  its embargo ends first, and with a CVE when one is warranted.
+  - Its embargo under `SECURITY.md` (90 days by default, 120 at most)
+    starts the day the maintainer opens its draft advisory. No outside
+    reporter acknowledges a finding from the maintainer's own runs, so
+    that day stands in for `SECURITY.md`'s date of acknowledgement.
 - **Every other finding** is fixed in an ordinary pull request, which
   names its `AIR-` ID once the report is out. Before then the pull
   request describes the change, not the finding.
 - **The raw runs and the report** stay off the repository until every
-  fix for a finding that holds is released and its advisory is
-  published, or until that finding's embargo under `SECURITY.md` ends
-  (90 days by default, 120 at most), whichever comes first. A finding
-  whose embargo ends before its fix is published first as an advisory.
+  finding handled under `SECURITY.md` has its advisory published, in
+  whichever of these two ways comes first for that finding:
+  - its fix is released, with the advisory;
+  - its own embargo ends, and the advisory is published without a fix.
+
   The runs and the report are then published together, in one pull
-  request.
-  Nothing in the raw runs is edited.
+  request. Nothing in the raw runs is edited.
 
 ## Consequences
 
@@ -127,8 +131,9 @@ per-connection limits that §2.8 claims.
 
 ### Negative
 
-- The report waits for the slowest fix, up to `SECURITY.md`'s embargo:
-  90 days by default, 120 at most.
+- The report waits for the last advisory. Each finding's wait is
+  bounded by its own embargo: 90 days by default, 120 at most, from
+  the day its draft advisory is opened.
 - The raw runs will be long, and include every finding that does not
   hold.
 - Code merged after `v0.4.0` is not reviewed in stage 1. Today that is
