@@ -1,7 +1,7 @@
 # ADR 0079: Rebuild in a container of a pinned `buildpack-deps` image, with `rustup-init` pinned by checksum
 
 - **Status:** Accepted
-- **Date:** ACCEPTDATE (accepted with the implementing PR, [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM); drafted 2026-12-02)
+- **Date:** 2026-12-02 (accepted with the implementing PR, [#333](https://github.com/gonzafg2/quantumssh/pull/333); drafted 2026-12-02)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0022](../rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md) §3, "Rebuilds", and the third item of its §9 (Accepted 2026-12-02; [#331](https://github.com/gonzafg2/quantumssh/pull/331)).

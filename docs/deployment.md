@@ -100,7 +100,7 @@ Then verify it, in this order
    [`SECURITY.md`](../SECURITY.md)'s private channel if you suspect
    a compromise. The macOS tarball cannot be rebuilt this way, nor can
    a release tagged before
-   [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM), whose
+   [#333](https://github.com/gonzafg2/quantumssh/pull/333), whose
    tree has no build script.
 
 Steps 1 and 2 are the minimum. A user who checks only the attestation

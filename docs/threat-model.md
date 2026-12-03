@@ -1573,7 +1573,7 @@ repeating it.
   third party rebuild a Linux tarball and compare it. The attestations give
   SLSA Build Level 2 (ADR-0053 §5).
 - **Reproducible builds** (RFC-0022; ADR-0078 to ADR-0081). Since
-  [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM), the two Linux tarballs of a release
+  [#333](https://github.com/gonzafg2/quantumssh/pull/333), the two Linux tarballs of a release
   are reproducible bit for bit from the signed tag.
   - `scripts/release/build.sh` builds them: on GitHub's runners for
     the release, and in a container for a rebuild. It remaps every

@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The two Linux release tarballs are reproducible bit for bit from the
   signed tag
   ([RFC-0022](docs/rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md),
-  ADR-0078 to ADR-0082, #PRNUM).
+  ADR-0078 to ADR-0082, #333).
   - `scripts/release/build.sh` builds each one from `git archive` of the
     commit, with empty Cargo and rustup homes, an emptied environment,
     remapped paths and the toolchain's `rust-lld`, and archives it
