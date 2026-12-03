@@ -1,7 +1,7 @@
 # ADR 0082: The threat-model and documents text for reproducible builds
 
-- **Status:** Proposed
-- **Date:** — (set on acceptance; drafted 2026-12-02)
+- **Status:** Accepted
+- **Date:** ACCEPTDATE (accepted with the implementing PR, [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM); drafted 2026-12-02)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0022](../rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md) §5 and §6, and the seventh item of its §9 (Accepted 2026-12-02; [#331](https://github.com/gonzafg2/quantumssh/pull/331)): "the wording of the threat-model, `docs/deployment.md`, `docs/operations.md` and README changes".

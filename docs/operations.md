@@ -229,7 +229,7 @@ Expected output (formatting irrelevant; values matter):
 ```json
 {
   "required_signatures":     true,
-  "required_status_checks":  ["build (ubuntu-latest)", "build (macos-latest)", "cargo deny", "commit-lint", "openssh-interop"],
+  "required_status_checks":  ["build (ubuntu-latest)", "build (macos-latest)", "cargo deny", "commit-lint", "openssh-interop", "reproducible (x86_64-unknown-linux-musl)", "reproducible (aarch64-unknown-linux-musl)"],
   "required_linear_history": true,
   "enforce_admins":          true
 }
@@ -278,6 +278,38 @@ is public.
 `linux/arm64`. If a stale `ghcr.io` credential in the local Docker
 configuration makes the verification fail with "denied", run it with an
 empty `DOCKER_CONFIG`.
+
+## Release rebuild
+
+The two Linux tarballs of a release are reproducible bit for bit from
+the signed tag
+([RFC-0022](./rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md),
+[ADR-0078](./adr/0078-build-the-linux-release-tarballs-with-one-script.md)
+to [ADR-0081](./adr/0081-a-pull-request-check-compares-a-runner-build-with-a-container-rebuild.md)).
+The maintainer rebuilds both before signing `SHA256SUMS`
+(`scripts/verify-release.sh`, step 6), and every pull request compares
+a runner build with a container rebuild. A user's rebuild of one
+tarball is step 4 of [`deployment.md`](./deployment.md) §1. The macOS
+tarball is not reproducible.
+
+The rebuild runs in the image pinned in `scripts/rebuild-release.sh`,
+a Docker Official Image that this repository's workflows do not build.
+This checks it:
+
+```sh
+D="$(sed -n 's/^IMAGE=//p' scripts/rebuild-release.sh)"
+docker buildx imagetools inspect "$D"
+```
+
+Expected: the index lists `linux/amd64` and `linux/arm64` among its
+platforms, and each one's `org.opencontainers.image.source` annotation
+names `https://github.com/docker-library/buildpack-deps.git`.
+
+**A different digest.** Keep both tarballs, and compare them with
+[`diffoscope`](https://diffoscope.org/). Report it in an issue, or
+through [`SECURITY.md`](../SECURITY.md)'s private channel if it may be
+a compromise. `scripts/rebuild-release.sh <tag> <target> <dir>` writes
+the rebuilt tarball to `<dir>`.
 
 ## Fuzzing
 

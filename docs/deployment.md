@@ -85,6 +85,24 @@ Then verify it, in this order
      --source-ref "refs/tags/v$V" --deny-self-hosted-runners
    ```
 
+4. **A rebuild (optional).** With Docker, from the checkout of step 1,
+   rebuild the tarball from its tag. The script fails unless the
+   rebuilt tarball's line is in the `SHA256SUMS` that step 1 checked:
+
+   ```sh
+   git -C quantumssh fetch --depth 1 origin tag "v$V"
+   (cd quantumssh && scripts/rebuild-release.sh "v$V" "$T" ../rebuilt ../SHA256SUMS)
+   ```
+
+   The build runs in a container of the tarball's platform, under
+   emulation on a machine of the other architecture. A different
+   digest is a finding: report it in an issue, or through
+   [`SECURITY.md`](../SECURITY.md)'s private channel if you suspect
+   a compromise. The macOS tarball cannot be rebuilt this way, nor can
+   a release tagged before
+   [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM), whose
+   tree has no build script.
+
 Steps 1 and 2 are the minimum. A user who checks only the attestation
 gets no check of the maintainer's signature. Then install the binary where the
 unit expects it:

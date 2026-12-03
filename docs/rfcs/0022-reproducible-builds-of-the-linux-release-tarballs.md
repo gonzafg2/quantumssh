@@ -4,7 +4,7 @@
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-02
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
-- **Implementation PR:** TBD
+- **Implementation PR:** [#PRNUM](https://github.com/gonzafg2/quantumssh/pull/PRNUM); the implementing ADRs are ADR-0078 to ADR-0082, in [#332](https://github.com/gonzafg2/quantumssh/pull/332)
 
 ## Summary
 

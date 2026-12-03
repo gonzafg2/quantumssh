@@ -334,8 +334,9 @@ check. `v0.1.0`, published before the setting, stays mutable.
 
 ### Required status checks
 
-Five CI contexts must report success before a PR can merge
-([ADR-0031](./adr/0031-required-status-checks-commit-lint-and-openssh-interop.md)):
+Seven CI contexts must report success before a PR can merge
+([ADR-0031](./adr/0031-required-status-checks-commit-lint-and-openssh-interop.md),
+[ADR-0081](./adr/0081-a-pull-request-check-compares-a-runner-build-with-a-container-rebuild.md)):
 
 - `build (ubuntu-latest)` — formats, lints, tests, and builds on Linux,
   builds every fuzz target and replays its seeds and regressions
@@ -352,6 +353,11 @@ Five CI contexts must report success before a PR can merge
   `tests/interop/CASES.md` against a stock client
   ([ADR-0020](./adr/0020-phase-1-ci-openssh-interop-gate.md),
   [ADR-0062](./adr/0062-conformance-suite-driven-by-the-stock-openssh-client.md))
+- `reproducible (x86_64-unknown-linux-musl)` and
+  `reproducible (aarch64-unknown-linux-musl)` — each builds its tarball
+  on the release's runner and in the rebuild container, and requires
+  the same bytes
+  ([ADR-0081](./adr/0081-a-pull-request-check-compares-a-runner-build-with-a-container-rebuild.md))
 
 The full configuration is readable via `gh api` (see
 [`operations.md`](./operations.md) for the invocation).

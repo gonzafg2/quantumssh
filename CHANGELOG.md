@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The two Linux release tarballs are reproducible bit for bit from the
+  signed tag
+  ([RFC-0022](docs/rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md),
+  ADR-0078 to ADR-0082, #PRNUM).
+  - `scripts/release/build.sh` builds each one from `git archive` of the
+    commit, with empty Cargo and rustup homes, an emptied environment,
+    remapped paths and the toolchain's `rust-lld`, and archives it
+    deterministically. The release workflow builds with it.
+  - `scripts/rebuild-release.sh` runs the same script in a container of
+    a pinned `buildpack-deps:trixie` image. Anyone can rebuild a release
+    with it and compare the tarball with `SHA256SUMS`
+    (`docs/deployment.md` §1, step 4).
+  - `scripts/verify-release.sh` rebuilds both Linux tarballs and
+    requires the draft's bytes before the maintainer signs.
+  - Every PR runs `reproducible (<target>)`, which compares a build on
+    the release's runner with a container rebuild. Both entries are
+    required checks.
+
 - The SFTP request handlers are fuzzed
   ([ADR-0076](docs/adr/0076-fuzz-the-sftp-request-handlers-in-a-confined-container.md),
   #270).
@@ -28,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Linux binaries link with the toolchain's `rust-lld` instead of the
+  machine's C compiler, and their panic messages name source paths
+  under `/quantumssh/`, `/cargo/` and `/rustup/` instead of the build
+  machine's (ADR-0078).
 - Documentation: the SFTP helper is confined by its account alone, in
   both modes
   ([ADR-0077](docs/adr/0077-the-sftp-helper-is-confined-by-its-account-alone.md),
