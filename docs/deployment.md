@@ -42,7 +42,7 @@ Download the tarball for your machine, `x86_64-unknown-linux-musl` or
 signature:
 
 ```sh
-V=0.3.0
+V=0.4.0
 T=x86_64-unknown-linux-musl
 base="https://github.com/gonzafg2/quantumssh/releases/download/v$V"
 curl -fsSLO "$base/quantumssh-$V-$T.tar.gz"
@@ -100,8 +100,8 @@ Then verify it, in this order
    [`SECURITY.md`](../SECURITY.md)'s private channel if you suspect
    a compromise. The macOS tarball cannot be rebuilt this way, nor can
    a release tagged before
-   [#333](https://github.com/gonzafg2/quantumssh/pull/333), whose
-   tree has no build script.
+   [#333](https://github.com/gonzafg2/quantumssh/pull/333), `0.3.0`
+   and earlier, whose tree has no build script.
 
 Steps 1 and 2 are the minimum. A user who checks only the attestation
 gets no check of the maintainer's signature. Then install the binary where the

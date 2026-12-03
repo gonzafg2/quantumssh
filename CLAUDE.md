@@ -25,6 +25,7 @@ provenance, `quantumssh keygen` and the Homebrew tap
 `gonzafg2/homebrew-quantumssh` (RFC-0017, RFC-0018; Phase 3,
 [issue #248](https://github.com/gonzafg2/quantumssh/issues/248)). `0.3.0`
 adds account mode on Linux (RFC-0019, RFC-0020, RFC-0021; #43, #299).
+`0.4.0` makes the Linux release tarballs reproducible (RFC-0022, #333).
 Continuous
 fuzzing of every pre-authentication parser landed in #272
 ([ADR-0060](docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)). Phase 0 (foundation: manifesto, governance, threat
