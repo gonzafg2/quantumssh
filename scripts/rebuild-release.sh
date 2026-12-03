@@ -42,6 +42,10 @@ command -v docker >/dev/null || fail "docker is not installed"
 commit="$(git rev-parse --verify "$rev^{commit}")" || fail "$rev is not a commit"
 git cat-file -e "$commit:scripts/release/build.sh" 2>/dev/null || fail "$rev has no scripts/release/build.sh"
 sde="$(git log -1 --format=%ct "$commit")"
+version="$(git show "$commit:crates/quantumssh/Cargo.toml" | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "no version in crates/quantumssh/Cargo.toml at $rev"
+file="quantumssh-$version-$target.tar.gz"
+if command -v sha256sum >/dev/null; then sha256() { sha256sum -- "$@"; }; else sha256() { shasum -a 256 -- "$@"; }; fi
 
 image="${QUANTUMSSH_REBUILD_IMAGE:-$IMAGE}"
 echo "rebuilding $target at $commit in $image" >&2
@@ -60,12 +64,18 @@ export PATH="$CARGO_HOME/bin:$PATH"
 tar -xOf /tmp/source.tar scripts/release/build.sh > /tmp/build.sh
 bash /tmp/build.sh "$TARGET" /out < /tmp/source.tar'
 # stdout is the build script's SHA256SUMS line; everything else is stderr.
-line="$(git archive "$commit" | docker run -i --name "$name" --platform "$platform" \
+reported="$(git archive "$commit" | docker run -i --name "$name" --platform "$platform" \
     -e RUSTUP_HOME=/rustup -e CARGO_HOME=/cargo -e SOURCE_DATE_EPOCH="$sde" \
     -e TARGET="$target" -e HOST="$host" -e RUSTUP_VERSION="$RUSTUP_VERSION" -e RUSTUP_SHA256="$sum" \
     "$image" bash -c "$program")" || fail "the build failed in the container"
+# Only the expected file comes out, and its digest is computed here: the
+# container's own line is a cross-check, never what the result rests on.
 mkdir -p "$out"
-docker cp "$name:/out/." "$out/" >/dev/null
+rm -f "$out/$file"
+docker cp "$name:/out/$file" "$out/$file" >/dev/null || fail "the container wrote no $file"
+{ [ -f "$out/$file" ] && [ ! -L "$out/$file" ]; } || fail "$out/$file is not a regular file"
+line="$(cd "$out" && sha256 "$file")"
+[ "$line" = "$reported" ] || fail "the container reported '$reported', the copied file is '$line'"
 echo "$line"
 if [ -n "$sums" ]; then
     grep -qxF -- "$line" "$sums" || fail "the rebuilt tarball is not in $sums"
