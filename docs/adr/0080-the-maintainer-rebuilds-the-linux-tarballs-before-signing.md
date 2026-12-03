@@ -1,7 +1,7 @@
 # ADR 0080: The maintainer rebuilds both Linux tarballs, and requires the same bytes, before signing `SHA256SUMS`
 
-- **Status:** Proposed
-- **Date:** — (set on acceptance; drafted 2026-12-02)
+- **Status:** Accepted
+- **Date:** 2026-12-02 (accepted with the implementing PR, [#333](https://github.com/gonzafg2/quantumssh/pull/333); drafted 2026-12-02)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0022](../rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md) §3, "The maintainer", and §4, and the sixth item of its §9 (Accepted 2026-12-02; [#331](https://github.com/gonzafg2/quantumssh/pull/331)).

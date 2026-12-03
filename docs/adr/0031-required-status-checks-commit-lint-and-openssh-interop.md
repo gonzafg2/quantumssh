@@ -1,6 +1,6 @@
 # ADR 0031: Require `commit-lint` and `openssh-interop` as status checks on `main`
 
-- **Status:** Accepted
+- **Status:** Accepted; its list of required checks is superseded by [ADR-0081](0081-a-pull-request-check-compares-a-runner-build-with-a-container-rebuild.md) §3, which adds `reproducible (x86_64-unknown-linux-musl)` and `reproducible (aarch64-unknown-linux-musl)` ([#333](https://github.com/gonzafg2/quantumssh/pull/333)); every other bullet stands
 - **Date:** 2026-09-22 (accepted on merge of [#155](https://github.com/gonzafg2/quantumssh/pull/155))
 - **Deciders:** Project lead
 - **Related:** Amends the required-status-checks bullet of [ADR-0008](0008-branch-protection-zero-required-reviews.md) §Decision (every other bullet of ADR-0008 stands); implements the "required check" bullet of [ADR-0020](0020-phase-1-ci-openssh-interop-gate.md) §Decision; leaves [ADR-0030](0030-codex-third-automated-reviewer.md) §Decision ("not a merge gate") unchanged; the `commit-lint` job was introduced by [PR #67](https://github.com/gonzafg2/quantumssh/pull/67). Documented state: `docs/infrastructure.md` §"Required status checks", `docs/operations.md` §"Branch protection on `main`".

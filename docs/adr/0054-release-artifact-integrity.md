@@ -1,6 +1,6 @@
 # ADR 0054: Release artifacts carry provenance attestations, a CycloneDX SBOM and a maintainer-signed `SHA256SUMS`, and releases are immutable
 
-- **Status:** Accepted
+- **Status:** Accepted; §4's maintainer verification gains a rebuild of the Linux tarballs, step 6, by [ADR-0080](0080-the-maintainer-rebuilds-the-linux-tarballs-before-signing.md) ([#333](https://github.com/gonzafg2/quantumssh/pull/333)); every other step stands
 - **Date:** 2026-11-04 (accepted with the last of its implementing PRs, [#258](https://github.com/gonzafg2/quantumssh/pull/258), after [#253](https://github.com/gonzafg2/quantumssh/pull/253), [#255](https://github.com/gonzafg2/quantumssh/pull/255) and [#257](https://github.com/gonzafg2/quantumssh/pull/257), once immutable releases were turned on on 2026-11-04; drafted 2026-11-03)
 - **Deciders:** Project lead
 - **Related:**

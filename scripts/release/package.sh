@@ -32,6 +32,20 @@ awk '/^## 4\./ { s = 1 } s && /^```toml$/ { c = 1; next } c && /^```$/ { exit } 
 chmod 0644 "$root/config.toml"
 
 mkdir -p "$out"
-# COPYFILE_DISABLE: macOS tar would otherwise add AppleDouble (._*) entries.
-COPYFILE_DISABLE=1 tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
+case "$target" in
+    *-linux-*)
+        # Reproducible (RFC-0022 §2): GNU tar, members sorted by name with
+        # mtime SOURCE_DATE_EPOCH, owner and group 0, fixed modes, no PAX
+        # times, and gzip without a name or a time.
+        [[ "${SOURCE_DATE_EPOCH:-}" =~ ^[0-9]+$ ]] \
+            || { echo "package: $target needs SOURCE_DATE_EPOCH" >&2; exit 1; }
+        LC_ALL=C tar -C "$stage" --sort=name --mtime="@$SOURCE_DATE_EPOCH" \
+            --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' --format=gnu \
+            -cf - "$name" | gzip -n -9 > "$out/$name.tar.gz"
+        ;;
+    *)
+        # COPYFILE_DISABLE: macOS tar would otherwise add AppleDouble (._*) entries.
+        COPYFILE_DISABLE=1 tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
+        ;;
+esac
 echo "$out/$name.tar.gz"

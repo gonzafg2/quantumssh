@@ -108,7 +108,21 @@ jobs:
       # ponytail: musl allocator contends under many connections; bounded by
       # ADR-0028's caps; upgrade path a global allocator such as mimalloc,
       # behind its own ADR.
-      - name: Build
+      #
+      # ADR-0078: a Linux tarball comes from the script that
+      # scripts/rebuild-release.sh and CI's reproducible check also run. It
+      # builds the committed tree in isolation and packages it
+      # deterministically.
+      - name: Build and package (Linux, reproducible)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive HEAD | SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            bash scripts/release/build.sh "$TARGET" dist
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
         run: cargo build --release --locked -p quantumssh --target "$TARGET"
 
       - name: Static-link check
@@ -121,14 +135,29 @@ jobs:
           # only that comparison (ADR-0053 §3).
           expected=""
           case "$REF_NAME" in v*) expected="${REF_NAME#v}" ;; esac
-          version="$(bash scripts/release/check-binary.sh "target/$TARGET/release/quantumssh" "$TARGET" "$expected")"
+          bin="target/$TARGET/release/quantumssh"
+          if [ "$RUNNER_OS" = Linux ]; then
+            # The binary inside the tarball, so the check reads the shipped
+            # bytes (ADR-0078 §9).
+            tarballs=(dist/quantumssh-*-"$TARGET".tar.gz)
+            if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+              echo "::error::expected one $TARGET tarball in dist/"
+              exit 1
+            fi
+            mkdir "$RUNNER_TEMP/shipped"
+            tar -xzf "${tarballs[0]}" -C "$RUNNER_TEMP/shipped"
+            bin="$RUNNER_TEMP/shipped/$(basename "${tarballs[0]}" .tar.gz)/quantumssh"
+          fi
+          version="$(bash scripts/release/check-binary.sh "$bin" "$TARGET" "$expected")"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Package
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
         run: bash scripts/release/package.sh "target/$TARGET/release/quantumssh" "$VERSION" "$TARGET" dist
 
-      # Not a reproducible build: GitHub updates a versioned image in place,
-      # so the release notes state what built each binary (ADR-0053 §2).
+      # Only the macOS binary depends on the runner's image, which GitHub
+      # updates in place, so the release notes state what built each binary
+      # (ADR-0053 §2). The Linux tarballs do not (ADR-0078).
       - name: Record the build environment
         shell: bash
         run: |
@@ -470,7 +499,7 @@ jobs:
             echo
             echo "## Build environment"
             echo
-            echo "Not a reproducible build: these are the hosted images and the toolchain that built each binary."
+            echo "The Linux tarballs are reproducible: \`scripts/rebuild-release.sh\` rebuilds them from the tag to the same bytes (RFC-0022). The macOS tarball is not. These are the hosted images and the toolchain that built each binary."
             for f in build-env/build-env-*.txt; do
               echo
               echo '```'

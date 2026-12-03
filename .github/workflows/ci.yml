@@ -258,3 +258,86 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tests/release/run_verify_download.sh
+
+  # ADR-0081 (RFC-0022 §3): each Linux tarball, built on the release's
+  # runner as release.yml builds it, then rebuilt in the container a
+  # rebuilder uses, must come out byte-identical. The release's rules
+  # apply: no cache, and no credentials left in the checkout.
+  reproducible:
+    name: reproducible (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The release's labels (ADR-0053 §2), not *-latest.
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # As release.yml's build job: the runner then holds what the release
+      # runner holds when it calls the script.
+      - name: Read pinned toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' rust-toolchain.toml)
+          if ! [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=rust-toolchain.toml::channel must be an exact MAJOR.MINOR.PATCH release (ADR-0039), found '${channel}'"
+            exit 1
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      - name: The runner build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive HEAD | SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            bash scripts/release/build.sh "$TARGET" "$RUNNER_TEMP/runner"
+
+      # QUANTUMSSH_REBUILD_IMAGE is never set here: the pinned image, as in
+      # the maintainer's rebuild (ADR-0079 §3).
+      - name: The container rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/rebuild-release.sh HEAD "$TARGET" "$RUNNER_TEMP/container"
+
+      - name: The two tarballs are byte-identical
+        shell: bash
+        run: |
+          set -euo pipefail
+          a=("$RUNNER_TEMP"/runner/quantumssh-*-"$TARGET".tar.gz)
+          b=("$RUNNER_TEMP"/container/quantumssh-*-"$TARGET".tar.gz)
+          [ "${#a[@]}" -eq 1 ] && [ -f "${a[0]}" ] && [ "${#b[@]}" -eq 1 ] && [ -f "${b[0]}" ] \
+            || { echo "::error::expected one tarball from each build"; exit 1; }
+          sha256sum "${a[0]}" "${b[0]}"
+          cmp -s "${a[0]}" "${b[0]}" || {
+            echo "::error::the runner build and the container rebuild of $TARGET differ (ADR-0081)"
+            exit 1
+          }
+
+      # For diffoscope: both tarballs, on failure only.
+      - name: Upload both tarballs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reproducible-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/runner/
+            ${{ runner.temp }}/container/
+          if-no-files-found: ignore

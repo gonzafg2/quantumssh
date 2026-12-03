@@ -14,12 +14,17 @@
 #        draft's copy.
 #     5. The four gate records of the tag's release run name exactly
 #        those tarball digests.
-#     6. It prints `ready to sign` and the commands that follow: sign
+#     6. Each Linux tarball rebuilds from the tag's commit, in the pinned
+#        container of scripts/rebuild-release.sh, to the draft's bytes
+#        (ADR-0080). QUANTUMSSH_REBUILD_IMAGE must be unset.
+#     7. It prints `ready to sign` and the commands that follow: sign
 #        SHA256SUMS, run the pinned check on the new signature
 #        (scripts/verify-download.sh), upload it, then the second form.
 #
 #   scripts/verify-release.sh --publish vX.Y.Z <dir>
 #     Run once SHA256SUMS.asc is uploaded, immediately before publishing.
+#     It does not rebuild again: the draft's assets must be byte-identical
+#     to the files step 6 compared.
 #     It repeats step 1, so a tag moved since the check fails. It checks
 #     the local signature with scripts/verify-download.sh and the pin set
 #     of origin/main. It then downloads the draft again,
@@ -55,6 +60,11 @@ esac
 for tool in gh git gpg jq; do
     command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
+if [ "$publish" -eq 0 ]; then
+    command -v docker >/dev/null || fail "docker is not installed"
+    # The signature states a rebuild in the reviewed image (ADR-0080 §2).
+    [ -z "${QUANTUMSSH_REBUILD_IMAGE+set}" ] || fail "unset QUANTUMSSH_REBUILD_IMAGE: the rebuild uses the pinned image"
+fi
 if command -v sha256sum >/dev/null; then sha256() { sha256sum -- "$@"; }; else sha256() { shasum -a 256 -- "$@"; }; fi
 here="$(cd "$(dirname "$0")" && pwd)"
 
@@ -179,6 +189,20 @@ cmp -s "$keys/gate-lines" "$keys/sum-lines" || {
     fail "the gates' records are not exactly SHA256SUMS's tarball lines"
 }
 echo "ok: run $runs, every tarball line equals a gate record"
+
+step "6. the Linux tarballs rebuild to the same bytes"
+# rebuild-release.sh and its pins come from this checkout; the build script
+# from the tag's tree (ADR-0080 §2). The rebuilt files stay under $keys,
+# which the EXIT trap removes: $dir keeps exactly the draft's assets.
+for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+    f="quantumssh-$version-$t.tar.gz"
+    "$BASH" "$here/rebuild-release.sh" "$commit" "$t" "$keys/rebuilt-$t" >/dev/null
+    cmp -s "$keys/rebuilt-$t/$f" "$dir/$f" || {
+        echo "to keep the rebuilt tarball: scripts/rebuild-release.sh $commit $t <out-dir>" >&2
+        fail "$f rebuilt to $(sha256 "$keys/rebuilt-$t/$f" | cut -d' ' -f1), the draft's is $(sha256 "$dir/$f" | cut -d' ' -f1)"
+    }
+    echo "ok: $f"
+done
 
 echo
 if [ "$rehearsal" -eq 1 ]; then

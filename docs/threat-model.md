@@ -440,8 +440,8 @@ later component of this threat. Supply-chain risk is addressed by
 the project's signed-commits and signed-tags posture (see
 ADR-0006) and by dependency-discipline controls (`deny.toml`
 enforced in CI; see §5.5.2 and §6.4); the published binaries carry
-§6.4's release provenance (RFC-0017), and reproducible builds are on
-the Phase 3 roadmap.
+§6.4's release provenance (RFC-0017), and the Linux tarballs are
+reproducible (§6.4, RFC-0022).
 
 The HNDL adversary is "Very High" with respect to capability, but
 *nothing* about QuantumSSH's defence requires the adversary to be a
@@ -509,11 +509,12 @@ the only human in the loop. Commit signing (ADR-0006) and branch
 protection (ADR-0008) constrain what an attacker can publish under the
 project's name; dependency discipline (`deny.toml`, `cargo-deny` in CI)
 bounds the surface that a compromised maintainer could silently widen.
-Reproducible builds (Phase 3, RFC-gated) will allow downstream consumers to detect divergence between
-the source on `main` and the binaries they run — retaining value against
-the build-pipeline-compromise sub-case — but do not defend against a
-maintainer who merges malicious source on `main` and produces matching
-reproducible binaries from it. Against that sub-case, the bound is
+Reproducible builds of the Linux tarballs (§6.4, RFC-0022) let the
+maintainer before signing, and anyone after, detect divergence
+between a signed tag and the binaries released for it, which retains
+value against the build-pipeline-compromise sub-case. They do not
+defend against a maintainer who merges malicious source on `main` and
+produces matching reproducible binaries from it. Against that sub-case, the bound is
 source-side review and the controls in §6.4. See §5.5.2.b and §7 for
 the residual.
 
@@ -1033,8 +1034,8 @@ Binary).
 **Disposition.** This vector is **out of scope** for QuantumSSH-
 side defence — by the time it applies, the attacker already has
 the privileges the defence would need to act on. The project's
-contribution is upstream: signed releases, reproducible builds
-(Phase 3), and ADRs (ADR-0006) that document the signing posture
+contribution is upstream: signed releases, reproducible Linux release
+tarballs (RFC-0022), and ADRs (ADR-0006) that document the signing posture
 the operator's verification can rely on.
 
 #### 5.3.5 Password authentication bypass
@@ -1269,7 +1270,10 @@ CVE-2024-3094.
 `cargo deny` invocation runs in CI. From `0.2.0` on, each release also
 publishes an attested CycloneDX SBOM of the binary's dependency graph,
 with the rest of the release controls in §6.4's "Release provenance"
-(RFC-0017). Phase 3 introduces reproducible builds, RFC-gated.
+(RFC-0017). The Linux tarballs are reproducible (§6.4, RFC-0022). That
+detects a release build that differs from the tagged source. It does
+not detect a compromised crate that `Cargo.lock` pins, which every
+rebuild reproduces.
 
 ---
 
@@ -1292,7 +1296,7 @@ supply-chain and standards-influence capabilities.
 not cleanly cover the infiltration sub-cases; see §3.2.6.
 
 **Test handle.** The §6.4 controls (signed commits, branch protection,
-release provenance, and, from Phase 3, reproducible builds) collectively
+release provenance, and reproducible builds of the Linux tarballs) collectively
 bound but do not eliminate this risk; see §7 for the residual.
 
 #### 5.5.3 Host private key compromise
@@ -1550,7 +1554,8 @@ repeating it.
     bytes whose origin was checked.
 
   *Does **not** defend against:*
-  - a compromise of the release workflow itself or of GitHub Actions;
+  - a compromise of the release workflow itself or of GitHub Actions.
+    For the Linux tarballs, "Reproducible builds" below detects it;
   - a compromise of `gate-image.yml`, which publishes and attests the
     image every interop and systemd gate runs in (ADR-0059): an image it
     attested would pass `tests/gate-image/verify.sh`;
@@ -1564,16 +1569,46 @@ repeating it.
     branch protection and its CI check (ADR-0056) narrow this, and a
     user who wants the full chain verifies the tarball as on Linux.
 
-  It is not a substitute for reproducible builds, which would let a
-  third party rebuild an asset and compare it. The attestations give
+  It is not a substitute for reproducible builds, below, which let a
+  third party rebuild a Linux tarball and compare it. The attestations give
   SLSA Build Level 2 (ADR-0053 §5).
-- **Reproducible builds** (Phase 3, RFC-gated). When landed,
-  will defend §3.2.6's build-pipeline-compromise sub-case by allowing
-  third parties to detect divergence between the source on `main` and
-  distributed binaries. Do **not** defend against a maintainer who
-  merges malicious source on `main` and produces matching reproducible
-  binaries; that sub-case is bounded by source-side review and the
-  controls above.
+- **Reproducible builds** (RFC-0022; ADR-0078 to ADR-0081). Since
+  [#333](https://github.com/gonzafg2/quantumssh/pull/333), the two Linux tarballs of a release
+  are reproducible bit for bit from the signed tag.
+  - `scripts/release/build.sh` builds them: on GitHub's runners for
+    the release, and in a container for a rebuild. It remaps every
+    build path and links with the toolchain's `rust-lld`.
+  - Before signing `SHA256SUMS`, the maintainer rebuilds both on
+    their own machine and requires the same bytes (ADR-0080).
+  - Anyone can run the same rebuild with `scripts/rebuild-release.sh`.
+  - Every pull request compares a runner build with a container
+    rebuild (ADR-0081).
+
+  *Defends against:*
+  - a compromised release workflow or GitHub Actions run that ships
+    Linux tarballs other than the ones the tagged source builds to.
+    The maintainer's rebuild detects it before signing, and any third
+    party can detect it after.
+
+  *Does **not** defend against:*
+  - a maintainer who tags malicious source. It rebuilds to the same
+    bytes;
+  - a compromise of the inputs every build shares: the toolchain as
+    rustup distributes it, and the crates `Cargo.lock` pins. Every
+    rebuild reproduces the same compromise;
+  - a compromise of the release workflow together with the rebuild
+    image. The default image, `buildpack-deps`, is a Docker Official
+    Image. It is not built by this repository's workflows, so a
+    compromise of those workflows or of this repository's tokens does
+    not reach it. Docker builds its `amd64` variant on machines that
+    include GitHub Actions (ADR-0079), so a compromise of GitHub's
+    platform as a whole is not ruled out for that variant. A
+    rebuilder can name another image;
+  - a compromise of the maintainer's machine. It runs the one rebuild
+    that gates the signature, and the signing key lives there
+    (§3.2.6);
+  - the macOS tarball, which is not reproducible. It keeps the
+    release provenance above.
 
 ### 6.5 Documentation as defence
 
@@ -1692,7 +1727,8 @@ operators must account for. The principal items, by category, are:
   whose credentials, signing key, and development endpoint are
   simultaneously compromised retains the ability to publish under the
   project's name through the normal PR flow. The compensating controls
-  are release provenance (§6.4), reproducible builds (Phase 3), and downstream
+  are release provenance (§6.4), reproducible builds of the Linux tarballs
+  (§6.4), and downstream
   signed-commit verification against a locally built `allowed_signers`
   file (see `docs/operations.md` §"Signed-commit verification").
   The bound is not zero.
@@ -1811,7 +1847,7 @@ workstation are the maintainer's responsibility as an operator of their
 own development environment. QuantumSSH's controls cannot reach into
 that environment. Operators concerned about the strength of these
 endpoint defences rely on the project's transparency posture — public
-source, signed commits, reproducible builds when landed — rather than
+source, signed commits, reproducible builds of the Linux tarballs — rather than
 on this document's coverage of the maintainer's endpoint.
 
 ### 8.12 Per-user UID isolation in service-account mode
