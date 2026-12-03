@@ -122,8 +122,8 @@ per-connection limits that §2.8 claims.
 
 ### Negative
 
-- The report waits for the slowest fix, up to `SECURITY.md`'s 90-day
-  embargo.
+- The report waits for the slowest fix, up to `SECURITY.md`'s embargo:
+  90 days by default, 120 at most.
 - The raw runs will be long, and include every finding that does not
   hold.
 - Code merged after `v0.4.0` is not reviewed in stage 1. Today that is

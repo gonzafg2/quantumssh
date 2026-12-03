@@ -13,8 +13,8 @@
 RFC-0023's first stage has models from three vendors review a frozen
 commit, each on its own, read-only, against one scope and one prompt.
 It leaves to this ADR the model for each tool, the prompt, and the
-environment. It also left open whether the tools only read the code or
-may run it.
+environment. Its §2 already makes each run read-only: it "cannot write
+to the checkout or run commands that change anything".
 
 The maintainer has three command-line tools, each signed in to an
 existing plan. Each was tried on 2026-12-03, on the maintainer's Mac,
@@ -82,8 +82,8 @@ runs no code.
   frozen commit, and checks that `git rev-parse HEAD` prints that
   commit before the run. The directory holds the tree and nothing else:
   no `target/`, no local settings.
-- **No tool builds, tests or runs the code.** This answers RFC-0023's
-  open question.
+- **No tool builds, tests or runs the code.** This implements RFC-0023
+  §2's read-only requirement.
   - A build writes `target/`, which a read-only mode forbids.
   - The three tools would not be on equal footing. `agy` in plan mode
     runs no commands, and the OpenCode configuration grants no shell.
