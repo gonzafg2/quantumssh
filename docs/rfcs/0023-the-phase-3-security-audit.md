@@ -53,8 +53,8 @@ adds stage 1 before that audit, and does not replace it.
 separation, continuous fuzzing, the conformance suite, and reproducible
 releases, the last with `0.4.0` on 2026-12-03. The audit is all that
 stands between the project and `0.5.0`. Funding takes months:
-Alpha-Omega's cycle alone runs 12 weeks from submission to decision
-(§4). The applications have to start before the code is final.
+Alpha-Omega's cycle, for example, runs 12 weeks from submission to
+decision (§4). The applications have to start before the code is final.
 
 **What review covers today.** Every pull request is reviewed by
 automated reviewers: Claude Code Review, Codex through its GitHub App,
@@ -239,22 +239,16 @@ terms change, so the implementing ADR checks them again before applying.
    project's weakness at its age
    (<https://www.sovereign.tech/programs/resilience>,
    <https://www.sovereign.tech/programs/bug-resilience/criteria>).
-2. **Alpha-Omega** (OpenSSF). Audits are its first kind of grant,
-   typically 50,000 to 100,000 US dollars. Its next submission window
-   runs from 1 to 31 January 2027. It favours established projects and
-   non-profit entities, and this project has one maintainer
-   (<https://alpha-omega.dev/grants/how-to-apply/>,
-   <https://alpha-omega.dev/blog/what-makes-a-good-alpha-omega-grant-proposal/>).
-3. **OSTIF.** It runs an audit end to end: intake, a request for
+2. **OSTIF.** It runs an audit end to end: intake, a request for
    proposals, and the choice of firm. It puts a first audit at 30,000
    to 200,000 US dollars and helps a project find sponsors, so it is a
    route to a funder rather than a funder
    (<https://ostif.org/get-an-audit/>).
-4. **OTF Security Lab** (Open Technology Fund). It audits projects
+3. **OTF Security Lab** (Open Technology Fund). It audits projects
    relevant to internet freedom, worldwide. The application would have
    to make that case for an SSH server
    (<https://www.opentech.fund/labs/security-lab/>).
-5. **NLnet Restack.** Audits are an eligible activity, and NLnet's
+4. **NLnet Restack.** Audits are an eligible activity, and NLnet's
    grantees can get one from Radically Open Security. A first grant is
    5,000 to 50,000 euros, and the next deadline is 3 January 2027.
    Projects need a "European dimension": at least 60% of the funds to
@@ -267,7 +261,8 @@ terms change, so the implementing ADR checks them again before applying.
 The maintainer may apply to several at once. Once one funds the whole
 scope, the others are withdrawn.
 
-**Two of the manifesto's three programs do not fit today:**
+**Programs that do not fit today.** Two of them are among the three the
+manifesto names:
 
 - **Sovereign Tech Fund** requires a project to "already exist and
   demonstrate a history and community", and excludes "recently
@@ -275,6 +270,16 @@ scope, the others are withdrawn.
   Agency's Resilience program, above, is the route instead.
 - **Prossimo** takes no applications. It picks software that is "very
   widely used" (<https://www.memorysafety.org/about/>).
+- **Alpha-Omega** (OpenSSF). Its next submission window runs from 1 to
+  31 January 2027, but its own guidance, updated on 2026-11-30, weighs
+  against this project on four counts. It says that solo or
+  single-maintainer projects have limited reach, and that it invests
+  in projects that "are", not "what will be". It is "generally
+  skeptical" of corporate open source, and it has "a strong bias for
+  funding non-profit entities". For audits, it now points projects to
+  the AI companies' own security programs
+  (<https://alpha-omega.dev/blog/what-makes-a-good-alpha-omega-grant-proposal/>,
+  <https://alpha-omega.dev/grants/how-to-apply/>).
 
 NLnet, the third, closed the NGI Zero Commons Fund, its main call when
 the manifesto was written, on 1 June 2026. Restack, above, is one of
@@ -282,9 +287,8 @@ its successors (<https://nlnet.nl/commonsfund/>).
 
 **Who applies.** Fleming Science and Technologies SpA, which
 `SECURITY.md` already names, or the maintainer as an individual,
-whichever each program accepts. Neither is a non-profit, which weakens
-the Alpha-Omega application. The implementing ADR decides, per
-program.
+whichever each program accepts. Neither is a non-profit. The
+implementing ADR decides, per program.
 
 ### 5. What changes in the documents
 
