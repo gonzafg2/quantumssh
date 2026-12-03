@@ -4,7 +4,7 @@
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
-  - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §2 and the first item of its §6 ([#336](https://github.com/gonzafg2/quantumssh/pull/336), Draft). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
+  - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §2 and the first item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
   - Reuses the read-only permission configuration of [ADR-0049](0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md) for the OpenCode run, and the OpenCode Go plan of [ADR-0032](0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md).
   - [ADR-0084](0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md) fixes the commit, the scope document, and where the outputs go.
 

@@ -4,7 +4,7 @@
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
-  - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §1, §2 and the second item of its §6 ([#336](https://github.com/gonzafg2/quantumssh/pull/336), Draft). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
+  - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §1, §2 and the second item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
   - [ADR-0083](0083-run-the-ai-assisted-review-through-three-cli-tools-read-only.md) runs the review; this ADR fixes what it reviews and how its results are published.
   - Follows `SECURITY.md` for findings that affect a released version.
 
