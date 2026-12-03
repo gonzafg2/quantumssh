@@ -17,7 +17,7 @@ the implementing pull request applies it rather than drafts it, as
 [ADR-0069](0069-threat-model-text-for-account-mode.md) did for account
 mode.
 
-**RFC-0022 §5 names three changes:**
+**RFC-0022 §5 names three changes, to four passages:**
 - §5.5.2.a's and §5.5.2.b's test handles;
 - §6.4's "Reproducible builds", which then describes what is in place;
 - §6.4's "Release provenance", whose non-defence "a compromise of the
@@ -264,8 +264,9 @@ The Phase 3 line becomes:
 
 ### Negative
 
-- Seven passages and five other documents change in one pull request,
-  which makes it longer to review.
+- Nine threat-model passages and six other documents change in one
+  pull request, besides the Status fields, which makes it longer to
+  review.
 - The narrower statement admits that one adversary, a compromise of
   GitHub's platform as a whole, is not ruled out for the `amd64`
   rebuild with the default image.
@@ -282,7 +283,7 @@ The Phase 3 line becomes:
 It was not chosen. For the `amd64` image, it would claim more than
 Docker documents about its builders.
 
-### Alternative 2: change only the three passages RFC-0022 §5 names
+### Alternative 2: change only the four passages RFC-0022 §5 names
 
 It was not chosen. The other five would still say "Phase 3" or "when
 landed" next to a §6.4 that describes reproducible builds as in place.
