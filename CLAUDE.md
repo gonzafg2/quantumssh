@@ -160,6 +160,7 @@ authoritative reference; the operative rules a reviewer applies:
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records + their README |
 | [`docs/rfcs/`](docs/rfcs/) | RFCs + the lightweight RFC process |
 | [`docs/plans/`](docs/plans/) | Mutable, non-authoritative milestone design notes ([ADR-0027](docs/adr/0027-docs-plans-governance-category.md)) |
+| [`docs/audits/`](docs/audits/) | The Phase 3 security audit ([RFC-0023](docs/rfcs/0023-the-phase-3-security-audit.md)): `scope.md`, which both stages work from, and `ai-review/prompt.md`, stage 1's prompt (ADR-0083, ADR-0084); the reports once published |
 | [`docs/infrastructure.md`](docs/infrastructure.md), [`docs/operations.md`](docs/operations.md) | Ops topology and verification recipes |
 | `deny.toml`, `clippy.toml`, `rust-toolchain.toml`, `Cargo.toml` | Tooling and workspace config |
 | `crates/quantumssh-core/` | The library — modules `wire`, `kex`, `cipher`, `composite` (the `ssh-mldsa44-ed25519` signature), `host_key`, `transport` (type-state machine), `auth`, `cert`, `channel`, `exec`, `launcher` (the account-mode launcher protocol, ADR-0063), `pty`, `server`, `session_helper` (account mode's identity change, ADR-0065), `sftp` |
