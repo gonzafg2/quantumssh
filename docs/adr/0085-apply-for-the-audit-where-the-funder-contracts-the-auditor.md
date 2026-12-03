@@ -73,8 +73,8 @@ non-profit until a program that fits requires one.
 | 3 | OTF Security Lab | The maintainer, as an individual | Now |
 | 4 | NLnet Restack | The company | At a call after these three answer, if none funds the full scope |
 
-- **Why these three first.** In each, the program contracts the firm,
-  and the program or its sponsors pay it. No money reaches the project, so nothing has to be invoiced, taxed or
+- **Why these three first.** In each, the program arranges the audit and
+  chooses the firm, and the program or its sponsors pay it. No money reaches the project, so nothing has to be invoiced, taxed or
   accounted for in Chile, whoever applies.
 - **NLnet last.** It is the only one that pays money, and its European
   dimension makes it the least likely to accept. Its next deadline, 3

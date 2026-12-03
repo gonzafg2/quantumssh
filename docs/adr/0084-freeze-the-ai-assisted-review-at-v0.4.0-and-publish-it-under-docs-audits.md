@@ -91,7 +91,8 @@ per-connection limits that §2.8 claims.
    - the verdict: holds, does not hold, or residual;
    - the evidence, or the pull request and release that fixed it.
 
-   Two runs that report the same defect make one row that lists both.
+   Runs that report the same defect make one row that lists every run
+   that reported it.
 4. **The areas with no finding that held,** stated as that and nothing
    more, with no coverage figure (RFC-0023 §2).
 

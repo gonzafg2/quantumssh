@@ -46,7 +46,7 @@ runs no code.
 |---|---|---|---|
 | Codex CLI | `gpt-6.1-sol` | `xhigh` | `codex exec --sandbox read-only --ephemeral -m gpt-6.1-sol -c model_reasoning_effort=xhigh -o <out> <prompt>` |
 | `agy` | `gemini-4-neon-xhigh` | in the model ID | `agy --mode plan --sandbox --model gemini-4-neon-xhigh --output-format text -p=<prompt> > <out>` |
-| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone -m opencode-go/deepseek-v4-pro <prompt> > <out>`, with ADR-0049's `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` |
+| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone --format json -m opencode-go/deepseek-v4-pro <prompt> > <events>`, with ADR-0049's `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` |
 
 - **The model.** Each tool runs the most capable model that the
   maintainer's plan offers for that vendor when the runs start.
@@ -111,6 +111,7 @@ with `{{AREA}}` replaced by the area's number, then a `---` line, then
 `docs/audits/scope.md`, both read from `main`:
 
 ```sh
+N=1  # the area's number, 1 to 6
 { sed "s/{{AREA}}/$N/g" docs/audits/ai-review/prompt.md; printf '\n---\n\n'; cat docs/audits/scope.md; }
 ```
 
@@ -139,6 +140,13 @@ The template:
 - Each run's final answer goes to its own file, unedited, with a header
   line: the tool and its version, the model ID, the effort, the date,
   the commit, and the SHA-256 of the prompt as sent.
+- OpenCode's final answer is the last text part of its `--format json`
+  events. Without `--format json` its output mixes the final answer
+  with the text it writes between tool calls (ADR-0049). It is taken
+  out as ADR-0049's workflow does:
+  `jq -rs '[.[] | select(.type == "text") | .part.text] | last // empty' <events>`.
+  The events file is kept, off the repository; ADR-0084 publishes the
+  final answer only.
 - The files stay off the repository until ADR-0084 publishes them.
 
 ### 6. Quotas
@@ -167,6 +175,11 @@ beginning, in a new session, and is never resumed.
   under review is the project's own, so this ADR accepts the risk.
 - Models change under the same ID. A rerun months later may not give
   the same answer.
+- Only the prompt keeps the Codex CLI and `agy` off the web, since
+  their sandboxes' network limits were not measured. A run that browses
+  anyway could rest a finding on outside text, which the triage would
+  have to catch. This ADR accepts that: every run already sends the
+  code and the prompt to its vendor.
 
 ### Neutral
 
