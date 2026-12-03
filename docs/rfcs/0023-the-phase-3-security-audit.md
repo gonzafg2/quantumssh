@@ -161,11 +161,12 @@ narrows the licence.
 
 - **The commit.** A commit on `main`, named in the scope document
   before the first run. Every run reviews that commit, and no other.
-- **Three vendors.** One run per vendor:
-  - OpenAI, through ChatGPT (Codex);
-  - Google, through Gemini;
-  - DeepSeek, through OpenCode on the OpenCode Go plan, whose model the
-    repository variable `OPENCODE_MODEL` names today (ADR-0032).
+- **Three vendors, three command-line tools.** Each vendor's models run
+  through one tool, under the maintainer's existing plans:
+  - OpenAI, through the Codex CLI, on the ChatGPT plan;
+  - Google, through Antigravity's CLI, `agy`, which runs Gemini;
+  - DeepSeek, through the OpenCode CLI, on the OpenCode Go plan that
+    the opencode reviewer already uses (ADR-0032).
 
   Models from different vendors are trained apart. We expect them to
   share fewer blind spots than three runs of one model, though nobody
@@ -176,9 +177,10 @@ narrows the licence.
 - **Independent runs.** Each run gets the same scope document and the
   same prompt, and none sees another's findings. A run that read
   another's list would anchor on it.
-- **Read-only.** Each run reads a checkout of the commit, with no
-  credentials and no write access to the repository, as ADR-0049's
-  opencode reviewer does.
+- **Read-only.** Each run reads a checkout of the commit. It cannot
+  write to the checkout or run commands that change anything, and it
+  holds no credential for the repository, as ADR-0049's opencode
+  reviewer does.
 - **Triage.** The maintainer gives every finding one answer:
   - **holds:** fixed in a pull request, with a test that fails before
     the fix where one can be written;
@@ -278,10 +280,11 @@ NLnet, the third, closed the NGI Zero Commons Fund, its main call when
 the manifesto was written, on 1 June 2026. Restack, above, is one of
 its successors (<https://nlnet.nl/commonsfund/>).
 
-**Who applies.** The maintainer, or Fleming Science and Technologies
-SpA, which `SECURITY.md` already names. The company is not a
-non-profit, which weakens the Alpha-Omega application. The implementing
-ADR records the choice.
+**Who applies.** Fleming Science and Technologies SpA, which
+`SECURITY.md` already names, or the maintainer as an individual,
+whichever each program accepts. Neither is a non-profit, which weakens
+the Alpha-Omega application. The implementing ADR decides, per
+program.
 
 ### 5. What changes in the documents
 
@@ -297,13 +300,13 @@ The implementing pull requests change, not this RFC:
 
 ### 6. What the implementing ADRs decide
 
-1. **Stage 1's runs.** The tool, the model and its version for each
-   vendor, the prompt, and the environment each run in. The runs use
-   the maintainer's existing subscriptions where those cover them,
-   without new API keys.
+1. **Stage 1's runs.** The model and its version for each tool, the
+   prompt, and the environment each run in. The runs use the
+   maintainer's existing subscriptions, without new API keys.
 2. **The scope document and the report format,** and the frozen commit.
-3. **Stage 2's funding route and auditor,** once an application is
-   accepted.
+3. **The funding applications:** who applies, to which programs, and
+   when.
+4. **Stage 2's auditor,** once an application is accepted.
 
 ## Drawbacks
 
@@ -400,9 +403,6 @@ control for implementation flaws stays unmet.
 
 ## Unresolved questions
 
-- **Stage 1's tools may also run code:** build it, run the tests, or
-  write fuzz harnesses, not only read it. The first implementing ADR
-  decides.
 - **Which program funds stage 2,** and therefore which firm audits and
   when. This depends on the applications.
 - **Releases between the stages.** Stage 1's fixes may ship as `0.4.x`
