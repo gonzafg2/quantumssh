@@ -58,8 +58,8 @@ reach the code and what they gain:
 
 | Severity | Meaning |
 |---|---|
-| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code |
-| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user |
+| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code; or someone who does not hold the release key can get a release artifact they control accepted by `verify-download.sh` |
+| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user; or someone who does not hold the release key can change what the release workflow builds, signs or publishes, even where `verify-download.sh` would reject the result |
 | Medium | It weakens a mitigation the threat model claims, without a full crossing on its own |
 | Low | A defect whose impact is bounded by another control the threat model names |
 | Informational | Hardening, or a mismatch between the documents and the code with no security impact |

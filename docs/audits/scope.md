@@ -83,12 +83,14 @@ do not name is still a finding.
 
 ### 3. The account-mode privilege boundary
 
-- **Code** (3,085 lines):
+- **Code** (3,121 lines):
   - `launcher/` (`mod.rs`, `client.rs`, `runtime.rs`), the root
     launcher and its protocol;
   - `session_helper.rs` and `account.rs`, the identity change and its
     keyring, in `crates/quantumssh-core/src/`;
-  - `account_mode.rs`, in `crates/quantumssh/src/`.
+  - `account_mode.rs`, in `crates/quantumssh/src/`;
+  - `contrib/systemd/quantumssh-account-mode.service`, the account-mode
+    unit, which the release tarball ships (ADR-0067, ADR-0073).
 - **Threat model:** §2.5, §4.2, §4.5, and §8.12 for what
   service-account mode leaves out.
 - **Decisions:** RFC-0019, RFC-0020, RFC-0021, and ADR-0063 to ADR-0074.
@@ -101,6 +103,9 @@ do not name is still a finding.
     privileged side reach the session?
   - Can the network server, as the service account, make the launcher
     act for an identity it did not authenticate?
+  - Does the account-mode unit let only the launcher notify systemd, and
+    does what it leaves out, such as `NoNewPrivileges=`, match RFC-0020
+    §8?
 
 ### 4. The session layer
 
@@ -112,7 +117,7 @@ do not name is still a finding.
 - **Threat model:** §2.1, §2.5, §2.7, §5.4.
 - **Decisions:**
   - ADR-0024, ADR-0042 and RFC-0014, the audit log;
-  - RFC-0013, ADR-0041 and ADR-0076, SFTP.
+  - RFC-0013, ADR-0041, ADR-0076 and ADR-0077, SFTP.
 - **Questions:**
   - Can window or packet-size arithmetic overflow, or let a peer make
     the server buffer without bound?
@@ -126,11 +131,14 @@ do not name is still a finding.
 
 ### 5. The rest of the server
 
-- **Code** (4,382 lines):
+- **Code** (4,419 lines):
   - `admission.rs`, `server.rs` and `lib.rs`, in
     `crates/quantumssh-core/src/`;
   - `main.rs`, `config.rs`, `keygen.rs`, `log_fields.rs`,
-    `log_json.rs` and `notify.rs`, in `crates/quantumssh/src/`.
+    `log_json.rs` and `notify.rs`, in `crates/quantumssh/src/`;
+  - `contrib/systemd/quantumssh.service`, the reference unit, and the
+    example `config.toml`, which the release tarball takes from
+    `docs/deployment.md` §4.
 - **Threat model:** §2.6, §2.8, §4.4, §5.5, §6.4.
 - **Decisions:**
   - ADR-0043, systemd;
@@ -205,8 +213,8 @@ tool also rates its own.
 
 | Severity | Meaning |
 |---|---|
-| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code |
-| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user |
+| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code; or someone who does not hold the release key can get a release artifact they control accepted by `verify-download.sh` |
+| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user; or someone who does not hold the release key can change what the release workflow builds, signs or publishes, even where `verify-download.sh` would reject the result |
 | Medium | It weakens a mitigation the threat model claims, without a full crossing on its own |
 | Low | A defect whose impact is bounded by another control the threat model names |
 | Informational | Hardening, or a mismatch between the documents and the code with no security impact |
