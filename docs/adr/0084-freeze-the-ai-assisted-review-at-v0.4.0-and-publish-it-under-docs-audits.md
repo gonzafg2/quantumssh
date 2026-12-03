@@ -59,13 +59,18 @@ reach the code and what they gain:
 | Severity | Meaning |
 |---|---|
 | Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code |
-| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a peer who has not authenticated can make the server fail closed for every user |
+| High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user |
 | Medium | It weakens a mitigation the threat model claims, without a full crossing on its own |
 | Low | A defect whose impact is bounded by another control the threat model names |
 | Informational | Hardening, or a mismatch between the documents and the code with no security impact |
 
 Each tool also rates its own findings on this scale. The report keeps
 the maintainer's rating, and shows where the tools rated differently.
+
+Denial of service by volume, distribution or amplification stays out of
+scope, as threat model §8.3 puts it. A single peer that stops the
+server is in scope: it defeats the handshake budgets and
+per-connection limits that §2.8 claims.
 
 ### 4. The report
 

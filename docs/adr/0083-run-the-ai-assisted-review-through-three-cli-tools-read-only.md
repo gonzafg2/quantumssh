@@ -94,7 +94,8 @@ runs no code.
   The Codex CLI loads `AGENTS.md` by itself. The OpenCode flags above
   stop OpenCode from loading project files. Whether `agy` loads them
   was not checked. To give every tool the same context, the prompt
-  names the files to read first, whatever a tool loads on its own.
+  names the files to read first, and takes precedence over whatever a
+  tool loads on its own.
 - **No web.** The prompt forbids browsing, and OpenCode's configuration
   denies `webfetch` and `websearch`. The network limits of the other
   two tools' sandboxes were not measured.
@@ -102,12 +103,24 @@ runs no code.
 ### 4. The prompt
 
 One template, `docs/audits/ai-review/prompt.md`, in English, the same
-for all three tools. Only the area's name changes from run to run. The
-template:
+for all three tools. Only the area's number changes from run to run.
 
-1. tells the model to read `docs/audits/scope.md`,
-   `docs/threat-model.md`, `CLAUDE.md` and `SECURITY.md` first;
-2. names the area to review, and the threat-model sections it maps to;
+The frozen commit predates `docs/audits/`, so the clone does not hold
+the scope. The prompt carries it. The prompt as sent is the template,
+with `{{AREA}}` replaced by the area's number, then a `---` line, then
+`docs/audits/scope.md`, both read from `main`:
+
+```sh
+{ sed "s/{{AREA}}/$N/g" docs/audits/ai-review/prompt.md; printf '\n---\n\n'; cat docs/audits/scope.md; }
+```
+
+The template:
+
+1. tells the model to read the scope that follows, then the tree's
+   `docs/threat-model.md`, `CLAUDE.md` and `SECURITY.md`, and puts
+   itself ahead of any instruction file a tool loads on its own;
+2. names the area to review. The scope lists each area's code,
+   threat-model sections, decisions and questions;
 3. asks for findings only. Each finding has:
    - a location, `path:line` at the frozen commit;
    - the claim;
@@ -117,7 +130,9 @@ template:
 5. asks the model to say so explicitly when it has no finding in the
    area. "No finding" is a valid result;
 6. forbids writing files, running commands that change anything, and
-   browsing.
+   browsing;
+7. asks the run to end with the list of files it read, so the triage
+   can tell a run that stopped early from one that found nothing.
 
 ### 5. The outputs
 
@@ -188,7 +203,8 @@ not want metered API billing (ADR-0037, Context).
 ## Links
 
 - Code or configuration that implements this decision:
-  `docs/audits/ai-review/prompt.md` (the implementing pull request).
+  `docs/audits/ai-review/prompt.md` and `docs/audits/scope.md` (the
+  implementing pull request).
 - Related ADRs: ADR-0032, ADR-0037, ADR-0049, ADR-0060, ADR-0062,
   ADR-0084.
 - Related RFCs: RFC-0023 §2 and §6.
