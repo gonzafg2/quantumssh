@@ -155,7 +155,7 @@ do not name is still a finding.
 
 ### 6. Release integrity
 
-- **Code** (1,156 lines):
+- **Code** (1,168 lines):
   - `.github/workflows/release.yml`;
   - `scripts/release/` (`build.sh`, `check-binary.sh`, `package.sh`,
     `pinned-signature-check.sh`);
@@ -213,7 +213,7 @@ tool also rates its own.
 
 | Severity | Meaning |
 |---|---|
-| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code; or someone who does not hold the release key can get a release artifact they control accepted by `verify-download.sh` |
+| Critical | A peer who has not authenticated can reach it, and it exposes key material or session data, bypasses authentication, or runs code; or someone on the network path, without authenticating to the server, can read, forge or alter a session's plaintext, downgrade the key exchange, or impersonate the server to a legitimate client (threat model §3.2.3, §3.2.5); or someone who does not hold the release key can get a release artifact they control accepted by `verify-download.sh` |
 | High | It crosses a trust boundary from an authenticated user, for example out of account mode's session into another account or into root; or a single peer who has not authenticated, with a few connections, not by volume, can stop the server for every user; or someone who does not hold the release key can change what the release workflow builds, signs or publishes, even where `verify-download.sh` would reject the result |
 | Medium | It weakens a mitigation the threat model claims, without a full crossing on its own |
 | Low | A defect whose impact is bounded by another control the threat model names |
