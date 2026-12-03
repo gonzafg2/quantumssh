@@ -91,7 +91,9 @@ The required status checks on `main` become seven:
 
 The project lead adds the two to branch protection once the
 implementing pull request has passed them. Until then, a check that has
-never run would block every merge.
+never run would block every merge. The same pull request updates the
+two documents that state the list, `docs/infrastructure.md` and
+`docs/operations.md` (ADR-0082 §13).
 
 ## Consequences
 

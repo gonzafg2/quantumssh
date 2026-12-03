@@ -178,8 +178,10 @@ scripts/rebuild-release.sh <vX.Y.Z | commit> <target> <out-dir> [<SHA256SUMS>]
 
 ### Neutral
 
-- The container runs the build as its own root user, with network
-  access, as the release runner does. Nothing of the host is mounted.
+- The container runs the build as its root user, and the release
+  runner as its `runner` user. The user does not reach the bytes: the
+  archive records owner and group 0 (ADR-0078 §8). Both have network
+  access. Nothing of the host is mounted.
 
 ## Alternatives considered
 

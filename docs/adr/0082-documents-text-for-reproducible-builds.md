@@ -233,6 +233,19 @@ The Phase 3 line becomes:
   with `rust-lld`, and panic messages name `/quantumssh/…` paths.
 - **`CLAUDE.md`'s repository map**: the `scripts/` row names
   `scripts/release/build.sh` and `scripts/rebuild-release.sh`.
+- **The documented required checks**, which ADR-0031 names as its
+  "Documented state":
+  - `docs/infrastructure.md` §"Required status checks" says "Seven CI
+    contexts", and lists `reproducible (x86_64-unknown-linux-musl)` and
+    `reproducible (aarch64-unknown-linux-musl)`: each builds its
+    tarball on the release's runner and in the rebuild container, and
+    requires the same bytes (ADR-0081);
+  - the expected output in `docs/operations.md` §"Branch protection on
+    `main`" lists the seven.
+
+  The project lead adds the two checks to branch protection before the
+  implementing pull request merges (ADR-0081 §3), so the documented and
+  the enforced lists agree when it does.
 - **Status fields:**
   - ADR-0031: "Accepted; its list of required checks is superseded by
     [ADR-0081] §3, which adds `reproducible
@@ -265,7 +278,7 @@ The Phase 3 line becomes:
 
 ### Negative
 
-- Nine threat-model passages and six other documents change in one
+- Nine threat-model passages and seven other documents change in one
   pull request, besides the Status fields, which makes it longer to
   review.
 - The narrower statement admits that one adversary, a compromise of
