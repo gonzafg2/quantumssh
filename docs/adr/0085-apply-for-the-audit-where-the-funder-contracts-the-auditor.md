@@ -23,8 +23,8 @@ The four programs pay in two ways. All four pages were checked on
 
 | Program | What the project receives | Who may apply |
 |---|---|---|
-| Sovereign Tech Resilience | An audit by a firm the Agency contracts | A project; no entity rule is stated |
-| OSTIF | An audit it runs, paid by sponsors it helps find | A project; no entity rule is stated |
+| Sovereign Tech Resilience | An audit by a firm the Agency contracts | A project; no geography rule is stated |
+| OSTIF | An audit it runs, paid by sponsors it helps find | A project, after a first conversation with OSTIF |
 | OTF Security Lab | An audit it arranges | Individuals 18 or older, worldwide, among others |
 | NLnet Restack | Money, 5,000 to 50,000 euros for a first grant; audits by Radically Open Security as a service to grantees | Individuals and organisations; a "European dimension" that Chile does not meet without an exception |
 
@@ -73,8 +73,8 @@ non-profit until a program that fits requires one.
 | 3 | OTF Security Lab | The maintainer, as an individual | Now |
 | 4 | NLnet Restack | The company | At a call after these three answer, if none funds the full scope |
 
-- **Why these three first.** Each pays the firm directly. No money
-  reaches the project, so nothing has to be invoiced, taxed or
+- **Why these three first.** In each, the program contracts the firm,
+  and the program or its sponsors pay it. No money reaches the project, so nothing has to be invoiced, taxed or
   accounted for in Chile, whoever applies.
 - **NLnet last.** It is the only one that pays money, and its European
   dimension makes it the least likely to accept. Its next deadline, 3
