@@ -180,8 +180,9 @@ A fourth step follows "Its provenance (recommended)":
 >
 >    The build runs in a container of the tarball's platform, under
 >    emulation on a machine of the other architecture. A different
->    digest is a finding: report it in an issue. The macOS tarball
->    cannot be rebuilt this way.
+>    digest is a finding: report it in an issue, or through
+>    [`SECURITY.md`](../SECURITY.md)'s private channel if you suspect
+>    a compromise. The macOS tarball cannot be rebuilt this way.
 
 The sentence "Steps 1 and 2 are the minimum." stays.
 

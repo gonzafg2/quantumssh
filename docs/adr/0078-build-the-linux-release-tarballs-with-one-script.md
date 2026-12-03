@@ -108,13 +108,26 @@ It left to this ADR:
   request. If it finds a difference, that pull request records it as an
   erratum here.
 
+**A second run, after review** (same day, same machine), with §3's
+empty `RUSTUP_HOME` and its check of the tree itself, on a new scratch
+commit:
+- The binaries did not change: `7a70f756…` and `e09a7fce…`. The
+  rebuild container and the runner stand-in gave the same tarballs,
+  `47c81ff0…` for aarch64 and `c2c03428…` for x86_64. They differ from
+  the table's only by the commit's time, which each member carries.
+- The stand-in also held `rustup override set 1.99.0 --path /tmp`. In a
+  directory under `/tmp` that holds the tree's `rust-toolchain.toml`,
+  the machine's rustup still chose 1.100.1.
+- A tree holding `.cargo/config.toml` was refused before rustup ran:
+  "`/tmp/tmp.…/src/.cargo/config.toml` would apply to the build".
+
 ## Decision
 
 We will build each Linux release tarball with one script,
 `scripts/release/build.sh`. It takes the commit's tree from `git
-archive`, builds it in a new directory with an empty `CARGO_HOME` and
-an emptied environment, links with `rust-lld` and remaps every build
-path. It then archives the result deterministically. The release
+archive`, builds it in a new directory with an empty `CARGO_HOME`,
+an empty `RUSTUP_HOME` and an emptied environment, links with
+`rust-lld` and remaps every build path. It then archives the result deterministically. The release
 workflow, the rebuild container (ADR-0079) and the pull-request check
 (ADR-0081) run it unchanged.
 
@@ -146,15 +159,25 @@ The script fails, before it builds, unless:
 ### 3. Isolation from the machine
 
 - **A new directory.** The tree is extracted under `mktemp -d`. The
-  script walks every parent of that directory up to `/`, and fails if
-  any holds `.cargo/config` or `.cargo/config.toml`.
+  script fails if the extracted tree, or any parent of it up to `/`,
+  holds `.cargo/config` or `.cargo/config.toml`. A committed Cargo
+  configuration would put build settings outside this script, so the
+  tree may not hold one either.
 - **An empty `CARGO_HOME`** for Cargo, beside the tree in the same new
   directory. No `config.toml` or credentials of the machine apply, and
   Cargo downloads and checks every crate against `Cargo.lock`.
+- **An empty `RUSTUP_HOME`**, beside it. In the caller's, an installed
+  toolchain is whatever files the machine holds: rustup checks a
+  component when it downloads it, not afterwards. With an empty one,
+  rustup downloads what `rust-toolchain.toml` names and checks each
+  component against the channel manifest. The machine's `settings.toml`
+  does not apply either. Its directory overrides already lose to the
+  tree's `rust-toolchain.toml`, which is nearer (the rustup book,
+  "Overrides").
 - **An emptied environment.** Cargo and rustup run under `env -i`, with
   only these variables:
   - `PATH` and `HOME`;
-  - `RUSTUP_HOME`: the caller's, or `$HOME/.rustup`;
+  - `RUSTUP_HOME`: the empty one;
   - `CARGO_HOME`: for rustup, the one it is installed in, the caller's
     or `$HOME/.cargo`; for Cargo, the empty one;
   - for Cargo, the linker (§5) and `RUSTFLAGS` (§6), which the script
@@ -166,13 +189,15 @@ The script fails, before it builds, unless:
 ### 4. Toolchain
 
 In the extracted tree, the script runs `rustup toolchain install`,
-which installs what `rust-toolchain.toml` names, then `rustup target
-add <target>`. On a machine that already has them, both change nothing.
+which installs what `rust-toolchain.toml` names into the empty
+`RUSTUP_HOME`, then `rustup target add <target>`. Every build therefore
+downloads the toolchain, with the same components on every machine.
 
 ### 5. Linker
 
 The script sets `CARGO_TARGET_<TARGET>_LINKER=rust-lld`, the LLD that
-the toolchain ships. The tree holds no `.cargo/config.toml`.
+the toolchain ships. The tree holds no `.cargo/config.toml`, and §3
+fails the build if it ever does.
 - Every setting of the build is then in the one script that the
   release, the rebuilds and the pull-request check run.
 - Other Cargo commands in the tree, such as contributors' builds, CI's
@@ -230,6 +255,10 @@ Everything else stays:
 - the toolchain step, the `build-env-<target>.txt` record, the
   uploads, the gates, the attestations and the draft;
 - every job's permissions.
+
+The script installs its own toolchain (§4). On a Linux entry, the
+toolchain step's copy then serves only the record's `rustc -vV`, which
+names the same release, read from the same `rust-toolchain.toml`.
 
 ### 10. What changes the bytes
 

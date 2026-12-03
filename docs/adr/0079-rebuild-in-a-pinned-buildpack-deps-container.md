@@ -79,8 +79,10 @@ pulled; ADR-0078 has the digests):
 
 | Target | Platform | Whole rebuild | Of which `cargo build` |
 |---|---|---|---|
-| `aarch64-unknown-linux-musl` | `linux/arm64`, native | 32 s | 24 s |
-| `x86_64-unknown-linux-musl` | `linux/amd64`, emulated | 103 s | 88 s |
+| `aarch64-unknown-linux-musl` | `linux/arm64`, native | 32 s, then 61 s | 24 s, then 24 s |
+| `x86_64-unknown-linux-musl` | `linux/amd64`, emulated | 103 s, then 99 s | 88 s, then 86 s |
+
+The second figure of each pair is ADR-0078's second run, after review.
 
 The whole rebuild includes `rustup-init`, the toolchain, the target's
 standard library and the crates, all downloaded in the container. Each
@@ -136,7 +138,10 @@ scripts/rebuild-release.sh <vX.Y.Z | commit> <target> <out-dir> [<SHA256SUMS>]
 - **`rustup-init`:** version 1.29.3 and its two checksums.
 - **Replacing the image.** `QUANTUMSSH_REBUILD_IMAGE` names another
   image. Any Debian-like image with §Context's tools will do, since the
-  image does not enter the bytes.
+  image does not enter the bytes. The script prints the image it uses.
+  The override is for third-party rebuilders: the maintainer's step
+  refuses it (ADR-0080 §2), and the pull-request check never sets it
+  (ADR-0081).
 - **Which copy runs.**
   - The script and its pins come from the checkout that runs it: `main`
     for the maintainer.

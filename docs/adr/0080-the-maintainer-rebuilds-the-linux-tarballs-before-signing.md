@@ -32,8 +32,8 @@ matched (§4).
 
 The maintainer's machine is an arm64 Mac. The `aarch64` rebuild runs
 natively, and the `x86_64` rebuild under emulation. On that machine,
-with the image already pulled, the two rebuilds took 32 s and 103 s
-(ADR-0079, Context).
+with the image already pulled, the `aarch64` rebuild took 32 s to
+61 s, and the `x86_64` rebuild 99 s to 103 s (ADR-0079, Context).
 
 ## Decision
 
@@ -77,6 +77,12 @@ removes on exit. `<dir>` keeps exactly the draft's assets.
 - **The scripts.** `rebuild-release.sh` and its pins come from the
   checkout that runs `verify-release.sh`, as the pin set does. The
   build script comes from the tag's tree (ADR-0079 §3).
+- **The pinned image, always.** Step 6 fails if
+  `QUANTUMSSH_REBUILD_IMAGE` is set (ADR-0079 §3). The signature states
+  a rebuild in the reviewed environment, not in whatever image the
+  maintainer's shell names. Step 6 prints the image it used. A digest
+  that can no longer be pulled is bumped by pull request before the
+  release goes on.
 
 ### 3. Rehearsals and `--publish`
 
