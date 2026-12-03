@@ -1,10 +1,10 @@
 # RFC 0023: The Phase-3 security audit: an AI-assisted review first, then an independent audit
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-03). The project lead shortened the 14-day comment period on [#336](https://github.com/gonzafg2/quantumssh/pull/336), with the reason stated there (`docs/rfcs/README.md`, step 5).
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-03
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
-- **Implementation PR:** TBD
+- **Implementation PR:** [#338](https://github.com/gonzafg2/quantumssh/pull/338), the scope and stage 1's prompt; the implementing ADRs are ADR-0083 to ADR-0085, in [#337](https://github.com/gonzafg2/quantumssh/pull/337)
 
 ## Summary
 
