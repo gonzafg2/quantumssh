@@ -18,7 +18,7 @@ We are not forking OpenSSH. We are not adding PQ algorithms as an option. We are
 
 ## Status
 
-🚧 **Alpha — `0.3.0` released, with account mode on Linux; Phase 2 complete. Not for production before Phase 3.**
+🚧 **Alpha — `0.4.0` released, with reproducible Linux tarballs; Phase 2 complete. Not for production before Phase 3.**
 
 Phase 0 (foundation) and Phase 1 (walking skeleton) are done: the greenfield SSH-2 server in Rust accepts OpenSSH 10.x clients end-to-end (hybrid `mlkem768x25519-sha256`, Ed25519 host keys at the time, publickey auth, single-command `exec`, structured `tracing`, CI interop gate).
 
@@ -138,7 +138,7 @@ Tracked in [#248](https://github.com/gonzafg2/quantumssh/issues/248).
 - OSS-Fuzz integration, once the project meets its bar
 - ✅ Conformance tests against the OpenSSH client — [ADR-0062](./docs/adr/0062-conformance-suite-driven-by-the-stock-openssh-client.md), implemented in [#290](https://github.com/gonzafg2/quantumssh/pull/290): a case for every documented behaviour a stock client can reach, refusals included, listed in [`tests/interop/CASES.md`](./tests/interop/CASES.md) and run on every PR and every release artifact
 - ✅ Per-user privilege separation, which closes threat model §8.12 in account mode — decided by [RFC-0020](./docs/rfcs/0020-privilege-separation-root-launcher-and-session-helper.md), on the identity model of [RFC-0019](./docs/rfcs/0019-identity-model-ssh-user-name-to-os-account.md); shipped in [`0.3.0`](https://github.com/gonzafg2/quantumssh/releases/tag/v0.3.0) as account mode on Linux ([#43](https://github.com/gonzafg2/quantumssh/issues/43))
-- ✅ Reproducible builds of the Linux release tarballs, checked by the maintainer's rebuild before signing — decided by [RFC-0022](./docs/rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md), [ADR-0078](./docs/adr/0078-build-the-linux-release-tarballs-with-one-script.md) to [ADR-0082](./docs/adr/0082-documents-text-for-reproducible-builds.md), implemented in [#333](https://github.com/gonzafg2/quantumssh/pull/333); anyone can rebuild a release with `scripts/rebuild-release.sh`
+- ✅ Reproducible builds of the Linux release tarballs, checked by the maintainer's rebuild before signing — decided by [RFC-0022](./docs/rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md), [ADR-0078](./docs/adr/0078-build-the-linux-release-tarballs-with-one-script.md) to [ADR-0082](./docs/adr/0082-documents-text-for-reproducible-builds.md), implemented in [#333](https://github.com/gonzafg2/quantumssh/pull/333) and first shipped in [`0.4.0`](https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0); anyone can rebuild a release with `scripts/rebuild-release.sh`
 - Security audit (community-funded or grant-funded)
 - First production-candidate release: `0.5.0`
 - ✅ Prebuilt binaries (Linux x86_64/aarch64, macOS arm64) with provenance, and a Homebrew tap ([RFC-0017](docs/rfcs/0017-alpha-distribution.md)): shipped in [`0.2.0`](https://github.com/gonzafg2/quantumssh/releases/tag/v0.2.0), tap [`gonzafg2/homebrew-quantumssh`](https://github.com/gonzafg2/homebrew-quantumssh)
