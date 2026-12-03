@@ -102,13 +102,15 @@ runs no code.
 
 ### 4. The prompt
 
-One template, `docs/audits/ai-review/prompt.md`, in English, the same
+One template, `docs/audits/ai-review/prompt.md` (new, in
+[#338](https://github.com/gonzafg2/quantumssh/pull/338)), in English, the same
 for all three tools. Only the area's number changes from run to run.
 
 The frozen commit predates `docs/audits/`, so the clone does not hold
 the scope. The prompt carries it. The prompt as sent is the template,
 with `{{AREA}}` replaced by the area's number, then a `---` line, then
-`docs/audits/scope.md`, both read from `main`:
+`docs/audits/scope.md` (new, in #338), both read from `main` once #338
+is merged:
 
 ```sh
 N=1  # the area's number, 1 to 6

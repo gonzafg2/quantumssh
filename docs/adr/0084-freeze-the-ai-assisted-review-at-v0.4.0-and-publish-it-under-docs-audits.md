@@ -108,7 +108,11 @@ per-connection limits that §2.8 claims.
   request describes the change, not the finding.
 - **The raw runs and the report** stay off the repository until every
   fix for a finding that holds is released and its advisory is
-  published. They are then published together, in one pull request.
+  published, or until that finding's embargo under `SECURITY.md` ends
+  (90 days by default, 120 at most), whichever comes first. A finding
+  whose embargo ends before its fix is published first as an advisory.
+  The runs and the report are then published together, in one pull
+  request.
   Nothing in the raw runs is edited.
 
 ## Consequences
@@ -118,8 +122,8 @@ per-connection limits that §2.8 claims.
 - The review covers exactly what users run, signed and reproducible.
 - Anyone can read the prompt, the raw answers and the triage, and check
   one against the other.
-- A finding that affects users reaches them as an advisory with a fix,
-  never first through the report.
+- A finding that affects users reaches them as an advisory, with a fix
+  unless its embargo ends first, never first through the report.
 
 ### Negative
 
