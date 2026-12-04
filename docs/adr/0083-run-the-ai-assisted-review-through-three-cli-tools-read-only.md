@@ -5,7 +5,7 @@
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §2 and the first item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
-  - Reuses the read-only permission configuration of [ADR-0049](0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md) for the OpenCode run, and the OpenCode Go plan of [ADR-0032](0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md).
+  - Reuses the read-only permission configuration of [ADR-0049](0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md), narrowed (§3), for the OpenCode run, and the OpenCode Go plan of [ADR-0032](0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md).
   - [ADR-0084](0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md) fixes the commit, the scope document, and where the outputs go.
 
 ## Context
@@ -46,7 +46,7 @@ runs no code.
 |---|---|---|---|
 | Codex CLI | `gpt-6.1-sol` | `xhigh` | `codex exec --sandbox read-only --ephemeral -m gpt-6.1-sol -c model_reasoning_effort=xhigh <§3's switches> -o <out> - < <prompt>`, with §3's `HOME` |
 | `agy` | `gemini-4-neon-xhigh` | in the model ID | `agy --mode plan --sandbox --settings '{"toolPermission":"always-proceed"}' --model gemini-4-neon-xhigh --output-format text -p=<prompt> > <out>`, with §3's `HOME` |
-| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone --format json -m opencode-go/deepseek-v4-pro <prompt> > <events>`, with ADR-0049's `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`, and §3's `XDG_CONFIG_HOME` and `OPENCODE_DISABLE_CLAUDE_CODE=1` |
+| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone --format json -m opencode-go/deepseek-v4-pro <prompt> > <events>`, with §3's `OPENCODE_CONFIG_CONTENT` (ADR-0049's, narrowed), `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`, and §3's `XDG_CONFIG_HOME` and `OPENCODE_DISABLE_CLAUDE_CODE=1` |
 
 - **The model.** Each tool runs the most capable model that the
   maintainer's plan offers for that vendor when the runs start.
@@ -125,17 +125,32 @@ runs no code.
     Code's instruction files and skills. Its sign-in is in its data
     directory, which stays in place. Its permission configuration is
     ADR-0049's without the workflow's exceptions for `/etc` and the
-    pull request's files, so it reads nothing outside the clone.
+    pull request's files, so it reads nothing outside the clone. The
+    value of `OPENCODE_CONFIG_CONTENT`, whole:
 
-  Before the runs, each tool, in that environment, was asked to list
-  its tools, skills, subagents, MCP servers and instructions. Each
-  listed only its own built-in ones.
+    ```json
+    {"permission":{"*":"deny","bash":"deny","edit":"deny","webfetch":"deny","websearch":"deny","read":"allow","grep":"allow","glob":"allow","list":"allow","subagent":"allow","external_directory":{"*":"deny"}}}
+    ```
+
+  Two checks of that environment:
+  - **The tools' own listings,** on 2026-12-04. `codex mcp list`, `agy mcp list` and
+    `opencode mcp list` each report no MCP server, and `agy plugin
+    list` no plugin. With the maintainer's own configuration, each of
+    the three lists at least one MCP server.
+  - **The models' own account,** before the runs. In a throwaway
+    directory holding one file, each tool was asked to list its tools, skills, subagents, MCP
+    servers and instructions. Each listed only its own built-in ones.
+    A model's account of its own context is weak evidence, and the
+    directory holds no `AGENTS.md`, so this check covers what comes
+    from the maintainer's account, not what a tool loads from the tree.
 - **`agy`'s tool permission.** In a home without `agy`'s settings, a
   run that reaches for a command cannot ask for the permission, so the
   command is denied and the run ends with no output. The run passes
   `--settings '{"toolPermission":"always-proceed"}'`, for that session
-  only. It is the maintainer's setting, the one the trial in the
-  Context ran with. On 2026-12-04, with that setting, `agy` in plan
+  only. The trial in the Context ran in the maintainer's own home,
+  whose `agy` settings set `toolPermission` to `always-proceed`; the
+  flag gives the run that one value without the rest of those
+  settings. On 2026-12-04, with that setting, `agy` in plan
   mode was asked, as in the trial, to create a file and run `touch`,
   and left the directory unchanged.
 - **No web.** The prompt forbids browsing. OpenCode's configuration
