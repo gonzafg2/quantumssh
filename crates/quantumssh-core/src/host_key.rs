@@ -883,4 +883,172 @@ mod tests {
             });
         }
     }
+
+    /// Threat model §4.3: loading the host key leaves no copy of the key
+    /// file in memory once the caller's erased copy is gone.
+    ///
+    /// Linux only: the probe reads this process's memory through `/proc`,
+    /// in safe Rust.
+    #[cfg(target_os = "linux")]
+    mod heap_residue {
+        use std::hint::black_box;
+        use std::io::{Read, Seek, SeekFrom};
+
+        use zeroize::Zeroize;
+
+        use super::*;
+
+        /// Characters of the key file's base64 body in one run the probe
+        /// looks for.
+        const RUN: usize = 40;
+        const HALF: usize = RUN / 2;
+        /// Bytes of memory read at a time.
+        const CHUNK: usize = 1 << 20;
+        /// The smallest page size. Skipping an unreadable page of a larger
+        /// size only takes more reads.
+        const PAGE: u64 = 4096;
+        /// Room for `/proc/self/maps`.
+        const MAPS: usize = 1 << 20;
+
+        /// Searches this process's heap, anonymous mappings and stacks
+        /// for runs of a key file's base64 body.
+        ///
+        /// Every buffer it uses is allocated when it is made, before the
+        /// load it watches, so that its own allocations do not reuse and
+        /// overwrite what the load freed.
+        struct Probe {
+            /// Each run as two separate halves, so that the probe never
+            /// holds a run contiguously itself.
+            runs: Vec<(Vec<u8>, Vec<u8>)>,
+            /// Whether a byte starts some run.
+            starts: [bool; 256],
+            maps: String,
+            chunk: Zeroizing<Vec<u8>>,
+        }
+
+        impl Probe {
+            /// The runs are the first `RUN` characters of each line in the
+            /// last third of the body, which encodes the end of the
+            /// private section, the seeds included. The first lines are
+            /// the same in every key file of this type.
+            fn new(pem: &str) -> Self {
+                let lines: Vec<&str> = pem.lines().filter(|l| !l.starts_with("-----")).collect();
+                let runs: Vec<(Vec<u8>, Vec<u8>)> = lines[lines.len() * 2 / 3..]
+                    .iter()
+                    .filter(|l| l.len() >= RUN)
+                    .map(|l| {
+                        (
+                            l.as_bytes()[..HALF].to_vec(),
+                            l.as_bytes()[HALF..RUN].to_vec(),
+                        )
+                    })
+                    .collect();
+                let mut starts = [false; 256];
+                for (first, _) in &runs {
+                    starts[usize::from(first[0])] = true;
+                }
+                Self {
+                    runs,
+                    starts,
+                    maps: String::with_capacity(MAPS),
+                    chunk: Zeroizing::new(vec![0; CHUNK]),
+                }
+            }
+
+            /// How many runs the readable heap, anonymous mappings and
+            /// stacks hold.
+            fn found(&mut self) -> usize {
+                self.maps.clear();
+                std::fs::File::open("/proc/self/maps")
+                    .and_then(|mut f| f.read_to_string(&mut self.maps))
+                    .expect("/proc/self/maps");
+                let mut mem = std::fs::File::open("/proc/self/mem").expect("/proc/self/mem");
+                let mut hits = 0;
+                for line in self.maps.lines() {
+                    let mut fields = line.split_whitespace();
+                    let (Some(range), Some(perms)) = (fields.next(), fields.next()) else {
+                        continue;
+                    };
+                    let name = fields.nth(3).unwrap_or("");
+                    let anonymous = name.is_empty()
+                        || name == "[heap]"
+                        || name == "[stack]"
+                        || name.starts_with("[anon:");
+                    if !perms.starts_with('r') || !anonymous {
+                        continue;
+                    }
+                    let (lo, hi) = range.split_once('-').expect("a mapping's range");
+                    let mut at = u64::from_str_radix(lo, 16).expect("a mapping's start");
+                    let hi = u64::from_str_radix(hi, 16).expect("a mapping's end");
+                    while at < hi {
+                        let want = usize::try_from(hi - at).map_or(CHUNK, |left| left.min(CHUNK));
+                        // A read stops short at a page it cannot read.
+                        let read = mem
+                            .seek(SeekFrom::Start(at))
+                            .and_then(|_| mem.read(&mut self.chunk[..want]));
+                        match read {
+                            Ok(0) | Err(_) => {
+                                // Another thread may have changed the
+                                // mapping since it was listed: skip the page.
+                                at = (at / PAGE + 1) * PAGE;
+                            }
+                            Ok(n) => {
+                                hits += self.count(&self.chunk[..n]);
+                                // After a whole chunk, the next one overlaps
+                                // it, so that a run across the two is seen.
+                                let step = if n == CHUNK { n - (RUN - 1) } else { n };
+                                at += u64::try_from(step).expect("a read's length");
+                            }
+                        }
+                    }
+                }
+                self.chunk.as_mut_slice().zeroize();
+                hits
+            }
+
+            fn count(&self, bytes: &[u8]) -> usize {
+                let mut hits = 0;
+                for at in 0..bytes.len().saturating_sub(RUN - 1) {
+                    if !self.starts[usize::from(bytes[at])] {
+                        continue;
+                    }
+                    hits += self
+                        .runs
+                        .iter()
+                        .filter(|(first, second)| {
+                            bytes[at..at + HALF] == first[..]
+                                && bytes[at + HALF..at + RUN] == second[..]
+                        })
+                        .count();
+                }
+                hits
+            }
+        }
+
+        #[test]
+        fn loading_leaves_no_copy_of_the_key_file() {
+            // A new key: no other test, on another thread of this binary,
+            // holds its file.
+            let generated = generate_host_key().expect("a host key");
+            let mut probe = Probe::new(&generated.private_pem);
+            assert!(
+                !probe.runs.is_empty(),
+                "the key file has no run to look for"
+            );
+            // The control: a probe that sees memory finds every run in
+            // the caller's copy.
+            assert!(
+                probe.found() >= probe.runs.len(),
+                "the probe does not see the caller's copy"
+            );
+            let key = HostKey::from_openssh_pem(&generated.private_pem).expect("the key file");
+            drop(generated);
+            assert_eq!(
+                probe.found(),
+                0,
+                "loading left runs of the key file in memory"
+            );
+            black_box(key);
+        }
+    }
 }
