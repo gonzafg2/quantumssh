@@ -234,8 +234,11 @@ beginning, in a new session, and is never resumed.
   directory. Codex's read-only sandbox can read files outside the
   clone; whether it can read those tokens was not checked. `agy`'s
   home links the maintainer's keychain folder, which it needs to sign
-  in (§3). The tree under review is the project's own, so this ADR
-  accepts the risk.
+  in (§3). The link gives the run no access it lacks without it: the
+  tool runs as the maintainer, who can read that folder by its full
+  path anyway. What would turn a run against these secrets is text in
+  what it reads, and the tree under review is the project's own, so
+  this ADR accepts the risk.
 - Models change under the same ID. A rerun months later may not give
   the same answer.
 - Only the prompt keeps `agy` off the web, and the network limits of
