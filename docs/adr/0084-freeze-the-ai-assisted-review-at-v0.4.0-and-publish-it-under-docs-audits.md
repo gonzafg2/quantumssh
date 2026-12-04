@@ -1,6 +1,6 @@
 # ADR 0084: Freeze the AI-assisted review at `v0.4.0`, and publish its scope, prompt, runs and report under `docs/audits/`
 
-- **Status:** Proposed; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals to what §5 publishes with the runs and the report
+- **Status:** Proposed; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals, with their comparison, to what §5 publishes with the runs and the report
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**

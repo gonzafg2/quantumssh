@@ -22,7 +22,9 @@ outside the model that wrote it".
 On 2026-12-04 the maintainer decided to have a Claude model propose a
 verdict for each finding, and then decide each one. The maintainer
 chose this over having the model only collect and group the findings,
-knowing it cuts against RFC-0023's reason for leaving Claude out.
+knowing it cuts against RFC-0023's reason for leaving Claude out. Once
+the first workflow had run, the maintainer added a second one to check
+it.
 
 ## Decision
 
@@ -49,12 +51,26 @@ A Claude Code workflow on `claude-fable-5-2`, with four agents:
 - a fourth agent tries to break every proposed dismissal. A dismissal
   it can break becomes "needs reproduction".
 
+A second workflow on the same model, with the same limits and four
+more agents, then checks the first:
+- three agents triage the eighteen outputs again, without seeing the
+  first workflow's proposals. They take each finding as false until the
+  code shows it holds, and rate any that holds by the worst case a
+  realistic attacker reaches;
+- a fourth agent compares the two triages finding by finding. For each
+  disagreement on a verdict or a severity, it quotes the code that
+  decides it and says which side the code supports, or what would
+  settle it.
+
 ### 3. The guards
 
 The model that wrote the code may lean toward dismissing findings
 against it. So:
 - a proposed dismissal quotes the lines that make the claim false;
 - the fourth agent re-checks every dismissal;
+- the second workflow reaches its verdicts without seeing the first's,
+  and every disagreement between them reaches the maintainer marked as
+  one;
 - the maintainer decides every finding against the quoted code. RFC-0023's
   opening statement, "The maintainer chose the tools, ran them, and
   decided which findings held", stays true.
@@ -63,8 +79,9 @@ against it. So:
 
 - **The report** (ADR-0084 §4) says, right after its opening statement,
   that a Claude model proposed the verdicts, and names it.
-- **The proposals** are published with the raw runs and the report, in
-  the same pull request ADR-0084 §5 describes, unedited. A reader can
+- **The proposals** of both workflows, and their comparison, are
+  published with the raw runs and the report, in the same pull request
+  ADR-0084 §5 describes, unedited. A reader can
   see where the maintainer's verdict differs from them.
 
 ## Consequences
