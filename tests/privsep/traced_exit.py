@@ -1,6 +1,8 @@
-# A process that exits while another process ptraces it (ADR-0090), for
-# the test of `wait_exit` in crates/quantumssh-core/src/exec.rs and for
-# run_account_mode.sh.
+# A process that exits while another process ptraces it (ADR-0090). Three
+# checks run it and read the line it prints:
+# - the test of `wait_exit` in crates/quantumssh-core/src/exec.rs;
+# - run_account_mode.sh;
+# - the conformance case account_traced_leader, in tests/interop/cases.sh.
 #
 # It forks a tracer, which leaves the session, seizes this process with
 # `ptrace` and prints one line: its PID, the call's result and errno. This

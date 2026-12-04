@@ -819,6 +819,10 @@ case_account_own_keyring() {
 # tracer lets go. Meanwhile, another account's session starts, and the
 # hidden session stays open. Once the tracer is gone, the session ends
 # with the leader's exit status.
+# The tracer was the leader's child, so it now belongs to PID 1. Where
+# PID 1 does not reap, as in the CI job's container, the killed tracer
+# stays a zombie of qssh-alice until the run ends. A later case must not
+# count her processes without leaving zombies out.
 case_account_traced_leader() {
     account_mode || return 0
     local program=/etc/quantumssh-interop/traced_exit.py client other tracer seized errno rc=0

@@ -1187,17 +1187,31 @@ mod tests {
             .split_whitespace()
             .filter_map(|f| f.parse().ok())
             .collect();
-        let [tracer, seized, errno] = fields[..] else {
+        // The guard first, so that a panic below still kills the tracer.
+        let tracer = fields
+            .first()
+            .and_then(|&raw| Pid::from_raw(raw))
+            .map(Tracer);
+        let [_, seized, errno] = fields[..] else {
             panic!("the tracer did not report its PID, the seize's result and errno: {line:?}");
         };
-        let tracer = Tracer(Pid::from_raw(tracer).unwrap());
         assert_eq!(
             seized, 0,
             "ptrace(PTRACE_SEIZE) failed with errno {errno}: this host forbids the case under test"
         );
 
         // The child is dead, so its pidfd is readable, but it stays
-        // hidden while the tracer lives.
+        // hidden while the tracer lives. It is seen dead first, so that the
+        // window below covers only that state.
+        let stat = format!("/proc/{}/stat", child.id());
+        assert!(
+            wait_blocking(|| std::fs::read_to_string(&stat).is_ok_and(|s| {
+                s.rsplit_once(')')
+                    .and_then(|(_, rest)| rest.split_whitespace().next())
+                    == Some("Z")
+            })),
+            "the child never exited"
+        );
         assert!(
             tokio::time::timeout(Duration::from_millis(500), wait_exit(pid))
                 .await
