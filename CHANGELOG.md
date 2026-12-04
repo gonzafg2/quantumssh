@@ -27,6 +27,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still hidden then to init. `kernel.yama.ptrace_scope` 2 or 3 prevents
   the case on older releases.
 
+- In account mode (0.3.0 to 0.4.0), the time the server took to refuse a
+  bare key told a listed user name from an unlisted one, before
+  authentication
+  ([GHSA-32rg-pjcm-j7qh](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-32rg-pjcm-j7qh)).
+  A listed name's key file was scanned key by key, and an unlisted
+  name's was empty, so the difference grew with the number of keys in
+  the file. Over loopback it was about 2 µs at 1,000 keys and 20 µs at
+  10,000. A bare key is now looked up by its blob among every listed
+  account's keys, and the name only among the accounts that list it, so
+  no step depends on whether the name is listed or on the size of its
+  file.
+
 ## [0.4.0] - 2026-12-03
 
 Reproducible Linux tarballs. Anyone can rebuild the two Linux tarballs

@@ -233,15 +233,43 @@ impl AuthorizedKeys {
 }
 
 /// Account mode's key files (RFC-0019 §5): one per listed account, by
-/// name.
-#[derive(Debug, Default)]
+/// name, and every bare key they hold, by blob, with the accounts that
+/// list it.
+#[derive(Default)]
 pub struct AccountKeys {
     by_name: HashMap<String, AuthorizedKeys>,
+    owners: HashMap<Vec<u8>, Vec<String>>,
+}
+
+impl fmt::Debug for AccountKeys {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountKeys")
+            .field("accounts", &self.by_name.len())
+            .field("keys", &self.owners.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl AccountKeys {
-    /// Lists `name` with its key file, which may hold no key.
+    /// Lists `name` with its key file, which may hold no key. Listing a
+    /// name again replaces its file.
     pub fn insert(&mut self, name: String, keys: AuthorizedKeys) {
+        if let Some(old) = self.by_name.remove(&name) {
+            for key in &old.keys {
+                if let Some(names) = self.owners.get_mut(&key.blob) {
+                    names.retain(|n| *n != name);
+                    if names.is_empty() {
+                        self.owners.remove(&key.blob);
+                    }
+                }
+            }
+        }
+        for key in &keys.keys {
+            self.owners
+                .entry(key.blob.clone())
+                .or_default()
+                .push(name.clone());
+        }
         self.by_name.insert(name, keys);
     }
 
@@ -257,10 +285,15 @@ impl AccountKeys {
 /// account's file, and a certificate must name the account among its
 /// principals.
 ///
-/// An unlisted name does the same work as a listed one, against an empty
-/// key set, and the certificate is verified all the same. It then fails
-/// as a wrong key does. Its reply and its timing therefore do not tell it
-/// apart from a listed name whose credential fails (RFC-0019 §3).
+/// An unlisted name does the same work as a listed one, so its reply and
+/// its timing do not tell it apart from a listed name whose credential
+/// fails (RFC-0019 §3):
+/// - a bare key is looked up by its blob among every listed account's
+///   keys, and the name only among the accounts that list that key. No
+///   step depends on whether the name is listed, or on how many keys its
+///   file holds;
+/// - a certificate is verified all the same, and then fails as a wrong
+///   key does.
 pub(crate) fn resolve_account(
     key_algorithm: &str,
     key_blob: &[u8],
@@ -269,6 +302,14 @@ pub(crate) fn resolve_account(
     trusted_cas: Option<&TrustedUserCaKeys>,
 ) -> Option<Candidate> {
     static NO_KEYS: AuthorizedKeys = AuthorizedKeys { keys: Vec::new() };
+    if key_algorithm == KEY_ALGORITHM
+        && !accounts
+            .owners
+            .get(key_blob)
+            .is_some_and(|names| names.iter().any(|n| n == user))
+    {
+        return None;
+    }
     let listed = accounts.by_name.get(user);
     let candidate = resolve(
         key_algorithm,
@@ -1369,5 +1410,60 @@ mod tests {
                 }),
             })
         );
+    }
+
+    /// An account key file holding the keys of `seeds`.
+    fn account_keys(seeds: &[u8]) -> AuthorizedKeys {
+        let mut content = String::new();
+        for &seed in seeds {
+            let b64 = host_key::base64_encode_nopad(&blob_of(seed));
+            content.push_str("ssh-ed25519 ");
+            content.push_str(&b64);
+            content.push('\n');
+        }
+        AuthorizedKeys {
+            keys: parse_key_file(&content).expect("parse"),
+        }
+    }
+
+    fn blob_of(seed: u8) -> Vec<u8> {
+        build_ed25519_blob(&SigningKey::from_bytes(&[seed; 32]).verifying_key())
+    }
+
+    fn resolves(accounts: &AccountKeys, user: &str, seed: u8) -> bool {
+        resolve_account(KEY_ALGORITHM, &blob_of(seed), user, accounts, None).is_some()
+    }
+
+    #[test]
+    fn a_bare_key_resolves_only_for_the_accounts_that_list_it() {
+        let mut accounts = AccountKeys::default();
+        accounts.insert("alice".into(), account_keys(&[1, 2]));
+        accounts.insert("bob".into(), account_keys(&[2, 3]));
+        accounts.insert("carol".into(), AuthorizedKeys::none());
+
+        assert!(resolves(&accounts, "alice", 1));
+        assert!(resolves(&accounts, "alice", 2));
+        assert!(resolves(&accounts, "bob", 2));
+        assert!(resolves(&accounts, "bob", 3));
+        assert!(!resolves(&accounts, "alice", 3));
+        assert!(!resolves(&accounts, "bob", 1));
+        assert!(!resolves(&accounts, "carol", 1));
+        assert!(!resolves(&accounts, "mallory", 1));
+        assert!(!resolves(&accounts, "alice", 4));
+    }
+
+    #[test]
+    fn listing_a_name_again_replaces_its_keys() {
+        let mut accounts = AccountKeys::default();
+        accounts.insert("alice".into(), account_keys(&[1, 2]));
+        accounts.insert("bob".into(), account_keys(&[2]));
+        accounts.insert("alice".into(), account_keys(&[3]));
+
+        assert!(!resolves(&accounts, "alice", 1));
+        assert!(!resolves(&accounts, "alice", 2));
+        assert!(resolves(&accounts, "alice", 3));
+        assert!(resolves(&accounts, "bob", 2));
+        assert!(!accounts.owners.contains_key(&blob_of(1)));
+        assert_eq!(accounts.owners[&blob_of(2)], ["bob"]);
     }
 }
