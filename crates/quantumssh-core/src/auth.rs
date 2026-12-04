@@ -245,7 +245,7 @@ impl fmt::Debug for AccountKeys {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AccountKeys")
             .field("accounts", &self.by_name.len())
-            .field("keys", &self.owners.len())
+            .field("distinct_keys", &self.owners.len())
             .finish_non_exhaustive()
     }
 }
@@ -264,9 +264,11 @@ impl AccountKeys {
                 }
             }
         }
+        // The name's old entries are gone, so it can already be among a
+        // key's owners only from an earlier line of this file, pushed last.
         for key in &keys.keys {
             let names = self.owners.entry(key.blob.clone()).or_default();
-            if !names.contains(&name) {
+            if names.last() != Some(&name) {
                 names.push(name.clone());
             }
         }
@@ -1458,8 +1460,10 @@ mod tests {
     /// listed name's file key by key, so it took longer for a listed name
     /// the more keys its file held. With 100,000 keys, the old scan made
     /// the refusals for `alice` thousands of times slower than those for
-    /// an unlisted name: 384 ms against 9 µs in release, 1.4 s against
-    /// 165 µs in debug. The bound leaves room for scheduling noise.
+    /// an unlisted name, in the fastest of three runs: 230 to 280 ms
+    /// against 7 to 8 µs in release, 0.9 s against 160 µs in debug. Each
+    /// name is timed three times and its fastest run kept, and the bound
+    /// leaves room for scheduling noise.
     #[test]
     fn refusing_an_unlisted_key_does_not_scan_the_name_s_file() {
         const KEYS: usize = 100_000;
@@ -1499,8 +1503,9 @@ mod tests {
             }
             start.elapsed()
         };
-        let listed = time("alice");
-        let unlisted = time("mallory");
+        let fastest = |user: &str| (0..3).map(|_| time(user)).min().expect("three runs");
+        let listed = fastest("alice");
+        let unlisted = fastest("mallory");
         assert!(
             listed < unlisted * 10 + std::time::Duration::from_millis(50),
             "refusals for a listed name took {listed:?}, for an unlisted one {unlisted:?}"
