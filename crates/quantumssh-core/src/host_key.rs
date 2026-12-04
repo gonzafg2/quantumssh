@@ -135,7 +135,7 @@ impl HostKey {
         if body.is_empty() {
             return Err(HostKeyError::BadContainer);
         }
-        let raw = Zeroizing::new(base64_decode(body.as_bytes()).ok_or(HostKeyError::BadContainer)?);
+        let raw = base64_decode(body.as_bytes()).ok_or(HostKeyError::BadContainer)?;
 
         let rest = raw
             .strip_prefix(AUTH_MAGIC)
@@ -445,7 +445,7 @@ fn base64_encode(input: &[u8]) -> String {
 /// about everything else. Returns `None` on any invalid character or
 /// impossible length.
 #[must_use]
-pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(input: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     fn value(c: u8) -> Option<u32> {
         match c {
             b'A'..=b'Z' => Some(u32::from(c - b'A')),
@@ -456,9 +456,11 @@ pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
             _ => None,
         }
     }
-    // The input can be the host key's private container, so both buffers
-    // are erased on drop, on every return, and sized up front, so that
-    // growing them frees no unerased smaller copy (threat model §4.3).
+    // The input can be the host key's private container (threat model
+    // §4.3). Both buffers are sized up front, so that growing them frees
+    // no unerased smaller copy. The trimmed input is erased on drop, on
+    // every return; the decoded bytes are erased on drop on an error
+    // return, and are returned in their erasing buffer.
     let mut trimmed = Zeroizing::new(Vec::with_capacity(input.len()));
     trimmed.extend(input.iter().copied().filter(|c| !c.is_ascii_whitespace()));
     let unpadded: &[u8] = trimmed
@@ -481,7 +483,7 @@ pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
             _ => return None,
         }
     }
-    Some(std::mem::take(&mut *out))
+    Some(out)
 }
 
 #[cfg(test)]
@@ -552,14 +554,14 @@ mod tests {
                 .collect();
             let encoded = base64_encode_nopad(&data);
             assert_eq!(
-                base64_decode(encoded.as_bytes()).unwrap(),
+                *base64_decode(encoded.as_bytes()).unwrap(),
                 data,
                 "len {len}"
             );
         }
         // Padded forms decode too.
-        assert_eq!(base64_decode(b"aGVsbG8=").unwrap(), b"hello");
-        assert_eq!(base64_decode(b"aGVsbG8").unwrap(), b"hello");
+        assert_eq!(*base64_decode(b"aGVsbG8=").unwrap(), b"hello");
+        assert_eq!(*base64_decode(b"aGVsbG8").unwrap(), b"hello");
         // Garbage is rejected.
         assert!(base64_decode(b"a!!!").is_none());
         assert!(base64_decode(b"abcde").is_none());
@@ -907,7 +909,10 @@ mod tests {
         /// The smallest page size. Skipping an unreadable page of a larger
         /// size only takes more reads.
         const PAGE: u64 = 4096;
-        /// Room for `/proc/self/maps`.
+        /// Room for `/proc/self/maps`, so that reading it allocates
+        /// nothing during the scan. A capacity, not a cap: a larger file
+        /// grows the buffer, and the scan could then reuse memory the load
+        /// freed. A test process's maps are far smaller.
         const MAPS: usize = 1 << 20;
 
         /// Searches this process's heap, anonymous mappings and stacks

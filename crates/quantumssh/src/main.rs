@@ -455,9 +455,11 @@ fn load_host_key(path: &str, config_file: &str) -> Option<Arc<HostKey>> {
 }
 
 /// Reads the host key, which holds the private seed, into one buffer that
-/// is erased on drop and that the read never grows, since growing it would
-/// free an unerased copy (threat model §4.3, ADR-0093). The buffer is sized
-/// from the open file's length, plus one byte to see the file grow.
+/// the read never grows, since growing it would free an unerased copy
+/// (threat model §4.3, ADR-0093). The buffer is sized from the open file's
+/// length, plus one byte to see the file grow. It is erased on drop on
+/// every error return; on success its bytes move, without a copy, into the
+/// returned `Zeroizing<String>`, which erases them on drop.
 fn read_host_key(path: &Path) -> std::io::Result<Zeroizing<String>> {
     let mut file = std::fs::File::open(path)?;
     let len = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;

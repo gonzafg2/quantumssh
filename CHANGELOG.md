@@ -71,7 +71,7 @@ the releases it affects.
   use. Reading that memory needs a separate defect or access to the
   process's memory. The file is now read into an erased buffer of its
   length, which never grows, and the PEM body and the decoder's buffers
-  are erased on drop, on every return, and sized up front. A host key
+  are sized up front and erased on drop. A host key
   that is not a regular file, such as a pipe, is now refused at start,
   and so is a key file whose length changes while it is read.
 

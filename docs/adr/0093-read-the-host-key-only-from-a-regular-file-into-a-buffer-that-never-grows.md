@@ -65,15 +65,20 @@ key into one buffer, erased on drop, that the read cannot grow.
   `read_exact`. A file longer than it fills the last byte, and the read
   fails with "the file grew while it was read". Both refuse to start
   with `file_unavailable`, as any read failure does today.
-- **UTF-8.** The bytes move into a `Zeroizing<String>` without a copy.
-  If they are not UTF-8, they are erased, and the start fails with
-  `file_unavailable`, the class `read_to_string`'s error had.
+- **UTF-8.** The bytes move into a `Zeroizing<String>` without a copy,
+  which erases them on drop. If they are not UTF-8, they are erased,
+  and the start fails with `file_unavailable`, the class
+  `read_to_string`'s error had. On every other error return the buffer
+  is erased on drop with its bytes.
 
 The predicate gives a clear error before the server opens the file:
 opening a FIFO would block until something writes to it. The sized read
-is what holds the guarantee. A file swapped for a FIFO between the check
-and the open has a length of 0, so the read takes at most one byte and
-then fails.
+is what holds the erasure guarantee. A file swapped for a FIFO between
+the check and the open still blocks the open until something writes to
+it, as before this ADR, so that race can stall the start; once the open
+returns, the FIFO's length is 0, so the read takes at most one byte and
+then fails. The race is accepted on the same terms as ADR-0029's other
+predicates.
 
 ### 3. The other trusted files
 
@@ -96,7 +101,8 @@ finding. It can be decided on its own.
 ### Positive
 
 - **No unerased copy of the host key is left by reading the file.** The
-  only buffer is erased on drop, on every return.
+  only buffer is erased on drop, by itself on an error return and by the
+  returned `Zeroizing<String>` on success.
 - **A host key that is a FIFO or a device now stops the start** with an
   error that names it, instead of a start that blocks on the open or
   reads whatever the node gives.
@@ -133,8 +139,8 @@ today. It was not chosen; it remains open as a decision of its own.
 ### Alternative 3: check the open file's type with `fstat` instead of the path's
 
 It closes the check-to-open race for the type, but the open of a FIFO
-blocks before any `fstat` can run, and the sized read already makes a
-swapped file harmless (§2). ADR-0029 accepts the stat-to-open race for
+blocks before any `fstat` can run, and the sized read already keeps a
+swapped file from leaving an unerased copy (§2). ADR-0029 accepts the stat-to-open race for
 its other predicates on the same terms. It was not chosen.
 
 ## Links
