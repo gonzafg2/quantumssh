@@ -4,6 +4,8 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
+permissions: {}
+
 jobs:
   claude-review:
     # Author gate; same-repository head (a collaborator's fork PR is skipped,
