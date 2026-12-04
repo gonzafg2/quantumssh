@@ -1,7 +1,7 @@
 # ADR 0090: Wait for a session leader until it can be reaped, and bound the launcher's last reaps
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04 (accepted with the implementing PR [#354](https://github.com/gonzafg2/quantumssh/pull/354); drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0038](0038-phase-2-interactive-pty-sessions.md) §6: the reap task waits until its child can be reaped, not only until it has exited.
