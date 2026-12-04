@@ -341,3 +341,64 @@ jobs:
             ${{ runner.temp }}/runner/
             ${{ runner.temp }}/container/
           if-no-files-found: ignore
+
+  # The coverage of `cargo test --workspace` (ADR-0087): a signal, not a
+  # gate. No threshold, and not a required check; it fails only if a test
+  # fails or the tool breaks. The conformance suite, the privsep and
+  # systemd tests and fuzzing run outside this number (ADR-0087 §3).
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' rust-toolchain.toml)
+          if ! [[ "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=rust-toolchain.toml::channel must be an exact MAJOR.MINOR.PATCH release (ADR-0039), found '${channel}'"
+            exit 1
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: llvm-tools-preview
+
+      - name: Cache cargo registry, index and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Pinned by hand: Dependabot does not see a `cargo install` version.
+      - name: Install cargo-llvm-cov
+        run: cargo install --locked cargo-llvm-cov --version 0.9.3
+
+      - name: Run the tests under coverage
+        run: cargo llvm-cov --workspace --no-report
+
+      - name: Report
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo llvm-cov report --lcov --output-path lcov.info
+          # shellcheck disable=SC2016 # Markdown backticks, not a command substitution
+          {
+            echo '### Coverage of `cargo test --workspace` (ADR-0087)'
+            echo
+            echo '```text'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload lcov.info
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: lcov.info
+          retention-days: 14
