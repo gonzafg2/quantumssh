@@ -183,6 +183,17 @@ the following:
   fingerprint, destroy the old private key.
 - It refuses a directory the server would refuse to read the key from
   (the StrictModes rule above).
+- It refuses to write the key where another user could read it: when
+  the private file, read back after `keygen` sets `0600`, has a group or
+  other read or write bit, or belongs to another user. That happens on a
+  filesystem that does not keep file modes or owners, such as vfat or an
+  NFS export that squashes root. It then leaves no file
+  ([ADR-0091](adr/0091-keygen-refuses-a-private-file-another-user-could-read.md)).
+  It sees only what the filesystem reports: on a filesystem that reports
+  a safe mode without enforcing it, such as a macOS volume that ignores
+  ownership or cifs mounted with `noperm`, or under an extended ACL that
+  grants read access, neither `keygen` nor the server can tell. Keep the
+  key on a local filesystem that enforces modes.
 
 `ssh-keygen -t mldsa44-ed25519 -N "" -f <path>` from OpenSSH 10.6 or
 later writes the same format and remains an alternative; §10 lists

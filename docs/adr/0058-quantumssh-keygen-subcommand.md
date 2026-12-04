@@ -1,6 +1,6 @@
 # ADR 0058: Implement `quantumssh keygen` as a core encoder plus a binary module that writes through a verified directory descriptor
 
-- **Status:** Accepted
+- **Status:** Accepted; §3 reads the private file's mode and owner back between steps 6 and 7 and refuses a file another user could read, and `keygen::run` also takes the function that reads them, for its tests ([ADR-0091](0091-keygen-refuses-a-private-file-another-user-could-read.md))
 - **Date:** 2026-11-03 (accepted with the implementing PR [#252](https://github.com/gonzafg2/quantumssh/pull/252); drafted 2026-11-03)
 - **Deciders:** Project lead
 - **Related:**
