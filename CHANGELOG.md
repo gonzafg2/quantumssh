@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+A security release. It fixes the three defects that the AI-assisted
+review of `0.4.0`, stage 1 of the Phase-3 audit
+([RFC-0023](docs/rfcs/0023-the-phase-3-security-audit.md)), found and the
+maintainer reproduced. Each has an advisory, and its entry below names
+the releases it affects.
+
 ### Security
 
 - A session's account could stall the account-mode launcher, or keep a
@@ -991,7 +999,8 @@ maintainer signs its checksums
   the project accepts this in exchange for protecting first-time
   HTTP visitors from active downgrade attacks on initial request.
 
-[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.1
 [0.4.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.3.0
 [0.2.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.2.0
