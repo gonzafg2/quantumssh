@@ -121,14 +121,17 @@ impl HostKey {
     fn from_openssh_pem_unwiped(pem: &str) -> Result<Self, HostKeyError> {
         // Zeroizing: the base64 body encodes the private-seed container;
         // erase it on drop like the decoded `raw` below (threat model §4.3).
-        let body = Zeroizing::new(
-            pem.lines()
-                .map(str::trim)
-                .skip_while(|l| *l != PEM_HEADER)
-                .skip(1)
-                .take_while(|l| *l != PEM_FOOTER)
-                .collect::<String>(),
-        );
+        // Sized up front, so that growing it frees no unerased smaller copy.
+        let mut body = Zeroizing::new(String::with_capacity(pem.len()));
+        for line in pem
+            .lines()
+            .map(str::trim)
+            .skip_while(|l| *l != PEM_HEADER)
+            .skip(1)
+            .take_while(|l| *l != PEM_FOOTER)
+        {
+            body.push_str(line);
+        }
         if body.is_empty() {
             return Err(HostKeyError::BadContainer);
         }
@@ -453,11 +456,11 @@ pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
             _ => None,
         }
     }
-    let trimmed: Vec<u8> = input
-        .iter()
-        .copied()
-        .filter(|c| !c.is_ascii_whitespace())
-        .collect();
+    // The input can be the host key's private container, so both buffers
+    // are erased on drop, on every return, and sized up front, so that
+    // growing them frees no unerased smaller copy (threat model §4.3).
+    let mut trimmed = Zeroizing::new(Vec::with_capacity(input.len()));
+    trimmed.extend(input.iter().copied().filter(|c| !c.is_ascii_whitespace()));
     let unpadded: &[u8] = trimmed
         .strip_suffix(b"==")
         .or_else(|| trimmed.strip_suffix(b"="))
@@ -465,7 +468,7 @@ pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
     if unpadded.len() % 4 == 1 {
         return None; // impossible base64 length
     }
-    let mut out = Vec::with_capacity(unpadded.len() / 4 * 3 + 3);
+    let mut out = Zeroizing::new(Vec::with_capacity(unpadded.len() / 4 * 3 + 3));
     for chunk in unpadded.chunks(4) {
         let mut n: u32 = 0;
         for &c in chunk {
@@ -478,7 +481,7 @@ pub(crate) fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
             _ => return None,
         }
     }
-    Some(out)
+    Some(std::mem::take(&mut *out))
 }
 
 #[cfg(test)]

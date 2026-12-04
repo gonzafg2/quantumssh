@@ -61,6 +61,16 @@ the releases it affects.
   could read or change, by a group or other read or write bit or by an
   owner other than the user who runs it, and leaves no file.
 
+- Loading the host key (0.1.0 to 0.4.0) left a copy of its private
+  container in freed memory without erasing it
+  ([GHSA-6gmr-4jrh-6h4x](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-6gmr-4jrh-6h4x)).
+  The base64 decoder first copied its whole input, without whitespace,
+  into an ordinary buffer, and threat model §4.3 says key material is
+  erased after use. Reading that memory needs a separate defect or
+  access to the process's memory. The decoder's buffers, and the PEM
+  body before it, are now erased on drop, on every return, and sized up
+  front, so that growing them frees no smaller copy.
+
 ## [0.4.0] - 2026-12-03
 
 Reproducible Linux tarballs. Anyone can rebuild the two Linux tarballs
