@@ -16,7 +16,7 @@ use quantumssh_core::host_key::{GeneratedHostKey, RngError, generate_host_key};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use rustix::io::Errno;
 
-use crate::config::{ancestor_violation, mode_of};
+use crate::config::{ancestor_violation, mode_of, secret_mode_violation};
 
 /// Runs the subcommand: on success, prints the two paths with their modes
 /// and the fingerprint.
@@ -125,7 +125,8 @@ fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Steps 4 to 9 of ADR-0058 §3. Each file this run creates is recorded in
+/// Steps 4 to 9 of ADR-0058 §3, with ADR-0091's check of the private
+/// file's mode after step 6. Each file this run creates is recorded in
 /// `created` before anything else can fail.
 fn write_pair<'a>(
     dir: &OwnedFd,
@@ -137,7 +138,9 @@ fn write_pair<'a>(
     let private_mode = Mode::RUSR | Mode::WUSR;
     let public_mode = private_mode | Mode::RGRP | Mode::ROTH;
     // The private file is never wider than 0600, from the moment it
-    // exists: the mode is set in the open itself (RFC-0018 §3).
+    // exists: the mode is set in the open itself (RFC-0018 §3). A
+    // filesystem that does not keep modes is refused below, before any
+    // key byte is written (ADR-0091).
     let mut private_file = create(dir, private, private_mode, created)?;
     let mut public_file = create(dir, public, public_mode, created)?;
     // Undo whatever the umask removed: a umask of 077 would leave the
@@ -150,6 +153,25 @@ fn write_pair<'a>(
             message: format!("{}: cannot set its mode: {e}", target.path.display()),
             key_written: false,
         })?;
+    }
+    // A filesystem that cannot hold a file's mode, such as vfat, can
+    // accept the open and the fchmod and leave the file readable by
+    // others. The key is refused there, as the server would refuse it.
+    let private_mode_now = rustix::fs::fstat(&private_file)
+        .map(|st| mode_of(&st) & 0o7777)
+        .map_err(|e| Failure {
+            message: format!("{}: cannot stat: {e}", private.path.display()),
+            key_written: false,
+        })?;
+    if let Some(violation) = secret_mode_violation(private_mode_now) {
+        return Err(Failure {
+            message: format!(
+                "{}: {violation} after keygen set 0600: the filesystem does not keep \
+                 file modes, and the server would refuse a key there; no key was written",
+                private.path.display()
+            ),
+            key_written: false,
+        });
     }
 
     let key = generate().map_err(|e| Failure {

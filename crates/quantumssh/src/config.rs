@@ -347,6 +347,14 @@ fn file_violation(mode: u32, owner: u32, process_uid: u32, class: TrustedClass) 
     None
 }
 
+/// The mode predicates [`file_violation`] applies to a private key,
+/// without the ownership one: `keygen` checks the private file it creates
+/// with them, and does not know which uid the server will run as
+/// (ADR-0091). Owner 0 passes the ownership predicate.
+pub fn secret_mode_violation(mode: u32) -> Option<String> {
+    file_violation(mode, 0, 0, TrustedClass::Secret)
+}
+
 /// The ancestor-directory predicate — writability only (ADR-0029). Also
 /// the check `keygen` applies to the directory it writes into (ADR-0058).
 pub fn ancestor_violation(mode: u32) -> Option<String> {
@@ -788,6 +796,21 @@ accept_burst = 5
     #[test]
     fn secret_0600_passes() {
         assert_eq!(file_violation(0o600, UID, UID, TrustedClass::Secret), None);
+    }
+
+    #[test]
+    fn keygen_refuses_the_modes_the_server_refuses_for_a_private_key() {
+        for mode in [0o755, 0o644, 0o640, 0o604, 0o620, 0o602, 0o777] {
+            assert_eq!(
+                secret_mode_violation(mode),
+                file_violation(mode, UID, UID, TrustedClass::Secret),
+                "{mode:04o}"
+            );
+            assert!(secret_mode_violation(mode).is_some(), "{mode:04o}");
+        }
+        for mode in [0o600, 0o400, 0o700] {
+            assert_eq!(secret_mode_violation(mode), None, "{mode:04o}");
+        }
     }
 
     #[test]
