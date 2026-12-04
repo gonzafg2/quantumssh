@@ -1,7 +1,7 @@
 # ADR 0086: Run OpenSSF Scorecard on `main`, publish its results, and treat the score as a signal
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04
 - **Deciders:** Project lead
 - **Related:**
   - Prepares the audit applications of [ADR-0085](0085-apply-for-the-audit-where-the-funder-contracts-the-auditor.md) (RFC-0023 §4). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
@@ -14,8 +14,8 @@ its best-practices guide first. Chapter 4's self-check lists the
 OpenSSF Scorecard among the self-guided security reviews to run.
 
 Scorecard is the Open Source Security Foundation's automated check of
-a repository. It runs 20 checks against the repository's settings,
-workflows and releases, and scores each from 0 to 10. Its GitHub
+a repository. Its documentation lists 20 checks of the repository's
+settings, workflows and releases, each scored from 0 to 10. Its GitHub
 action, `ossf/scorecard-action`, runs it in the repository's own
 workflow:
 - with `publish_results: true`, the results go to the Scorecard API,
@@ -38,19 +38,24 @@ own documentation:
 - **Code-Review** counts approvals from people. Reviews by bots, AI
   included, do not count. The project has one maintainer, who merges
   after Claude Code Review and Codex review each pull request.
-- **Fuzzing** detects OSS-Fuzz, ClusterFuzzLite, and fuzzing functions
-  in Go and a few property-testing libraries in other languages. It
-  does not detect cargo-fuzz targets, which run daily under ADR-0060.
 - **Branch-Protection** reads some settings only with an admin token
   when the branch uses classic branch protection, as `main` does. The
   rest it scores with the workflow's token. Repository rulesets it can
   read in full.
-- **Signed-Releases** gives 8 for a signature among each release's
-  assets, which `SHA256SUMS.asc` is (ADR-0057). It gives 10 only for a
-  `*.intoto.jsonl` provenance asset. The release's provenance is a
-  GitHub attestation (ADR-0053), which is not a release asset.
 - **CII-Best-Practices** reads the OpenSSF Best Practices badge, which
   the project does not have.
+
+The first run, on 2026-12-04 against `4792718` with Scorecard v5.7.0,
+scored 18 checks and the repository 8.1. Two checks scored 10 where the
+documentation read for the draft of this ADR said they would not:
+- **Fuzzing** found the cargo-fuzz targets of ADR-0060. The
+  documentation lists OSS-Fuzz, ClusterFuzzLite, Go and a few
+  property-testing libraries, not cargo-fuzz.
+- **Signed-Releases** found `SHA256SUMS.asc` (ADR-0057) on each of the
+  last three releases, and that each is an immutable release. The
+  documentation gives 10 only for a `*.intoto.jsonl` provenance asset;
+  the release's provenance is a GitHub attestation (ADR-0053), not an
+  asset.
 
 ## Decision
 
@@ -106,9 +111,9 @@ not taken here.
   real weakness is fixed. Any other is dismissed in code scanning with
   its reason.
 - **No decision changes to raise the score.** The single maintainer
-  (`GOVERNANCE.md`) and cargo-fuzz (ADR-0060) stay. Where a check
-  cannot see what the project does, the Context of this ADR records
-  why.
+  (`GOVERNANCE.md`) stays, and `main` requires no approval that no
+  second person could give. Where a check cannot see what the project
+  does, the Context of this ADR records why.
 
 The OpenSSF Best Practices badge is a separate self-assessment that the
 maintainer files at bestpractices.dev. This ADR does not decide it.
@@ -127,7 +132,7 @@ maintainer files at bestpractices.dev. This ADR does not decide it.
 ### Negative
 
 - The public score is low on checks that cannot see the project's
-  practice: Code-Review, Fuzzing and, in part, Branch-Protection. A
+  practice: Code-Review and, in part, Branch-Protection. A
   reader may take the number at face value. This ADR names the reasons,
   and the applications can cite it.
 - One more third-party action holds `id-token: write`. It is limited
@@ -160,8 +165,10 @@ It was not chosen, for the reason in §3.
 ## Links
 
 - Code or configuration that implements this decision:
-  `.github/workflows/scorecard.yml` and the badge in `README.md` (the
-  implementing pull request).
+  `.github/workflows/scorecard.yml` and the badge in `README.md`
+  ([#342](https://github.com/gonzafg2/quantumssh/pull/342)).
+- The published results:
+  <https://scorecard.dev/viewer/?uri=github.com/gonzafg2/quantumssh>.
 - Related ADRs: ADR-0053, ADR-0057, ADR-0060, ADR-0085.
 - Related RFCs: RFC-0023 §4.
 - Sources, checked on 2026-12-04:
