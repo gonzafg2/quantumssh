@@ -1493,7 +1493,11 @@ repeating it.
     authorizes only the accounts whose key files list it, and a
     certificate only the account its principals name.
   - **An unlisted name fails as a wrong key does,** in its reply and
-    in its timing, so the list is not an enumeration oracle.
+    in its timing, so the list is not an enumeration oracle. A key
+    that some account lists is refused a few nanoseconds later than a
+    key in no file, whatever the name, as the server finds it in its
+    index of every account's keys. That can tell whether a public key
+    is installed for some account, not whether a name is listed.
   - **Every file that grants access to an account** is owned by root,
     with root-owned ancestors and no symlink. The server never reads
     a user's home.

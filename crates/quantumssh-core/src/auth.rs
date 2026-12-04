@@ -287,9 +287,11 @@ impl AccountKeys {
 /// account's file, and a certificate must name the account among its
 /// principals.
 ///
-/// An unlisted name does the same work as a listed one whose credential
-/// fails, so its reply and its timing do not tell the two apart
-/// (RFC-0019 §3):
+/// An unlisted name does the same work as a listed name that does not
+/// list the key, or whose certificate fails, so its reply and its timing
+/// do not tell the two apart (RFC-0019 §3). A key the name does list is
+/// answered differently, as in every SSH server: RFC-0019's Drawbacks
+/// covers that case.
 /// - a bare key is looked up by its blob among every listed account's
 ///   keys, and the name only among the accounts that list that key. The
 ///   refusal of a key the name does not list reads no account's file, so
@@ -297,9 +299,11 @@ impl AccountKeys {
 ///   keys its file holds. Only a key the name lists goes on to that
 ///   file. A key that another account lists is refused about 3 ns later
 ///   than one in no file (measured in process, in release), as the index
-///   finds it and compares the names that list it with the name. That
-///   can tell whether some account lists the key, not which one, and it
-///   does not depend on whether the name is listed;
+///   finds it and compares the names that list it with the name. Each
+///   comparison checks the lengths and then the bytes, so it can also
+///   vary by a few cycles with those names' lengths. That can tell
+///   whether some account lists the key, and in principle the lengths of
+///   the names that list it, but not whether the name is listed;
 /// - a certificate is verified all the same, and then fails as a wrong
 ///   key does.
 pub(crate) fn resolve_account(
