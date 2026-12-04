@@ -509,8 +509,11 @@ pub(crate) fn parse_key_lines<K>(
             reason: "missing base64 key".into(),
         })?;
 
-        let blob =
-            host_key::base64_decode(b64.as_bytes()).ok_or_else(|| AuthError::MalformedLine {
+        // A public key: it moves out of the decoder's erasing buffer
+        // without a copy.
+        let blob = host_key::base64_decode(b64.as_bytes())
+            .map(|mut b| std::mem::take(&mut *b))
+            .ok_or_else(|| AuthError::MalformedLine {
                 line: line_no,
                 reason: "invalid base64".into(),
             })?;
