@@ -125,7 +125,7 @@ case_server_identification() {
     local v
     v="$(ssh -v "${SSH_OPTS[@]}" "$HOST" true 2>&1)" || fail "ssh exited $?"
     tr -d '\r' <<<"$v" \
-        | grep -qx "debug1: Remote protocol version 2.0, remote software version quantumssh" \
+        | grep -x "debug1: Remote protocol version 2.0, remote software version quantumssh" >/dev/null \
         || fail "the server's identification is not SSH-2.0-quantumssh: $(grep 'remote software version' <<<"$v")"
 }
 
