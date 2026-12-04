@@ -1,6 +1,6 @@
 # ADR 0085: Apply for the audit first where the funder contracts the auditor, and create no non-profit for now
 
-- **Status:** Proposed
+- **Status:** Proposed; the **When** of §1's OSTIF row ("Now") is superseded by [ADR-0088](0088-contact-ostif-once-the-tag-for-the-audit-exists.md), which contacts OSTIF once the tag for the audit exists
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
@@ -69,28 +69,16 @@ non-profit until a program that fits requires one.
 | Order | Program | Applicant | When |
 |---|---|---|---|
 | 1 | Sovereign Tech Resilience | The project, represented by the maintainer | Now: it reviews applications as they arrive |
-| 2 | OSTIF | The project, represented by the maintainer | Once the tag for the audit exists, through its intake form |
+| 2 | OSTIF | The project, represented by the maintainer | Now, through its intake form |
 | 3 | OTF Security Lab | The maintainer, as an individual | Now |
 | 4 | NLnet Restack | The company | At a call after these three answer, if none funds the full scope |
 
 - **Why these three first.** In each, the program arranges the audit and
   chooses the firm, and the program or its sponsors pay it. No money reaches the project, so nothing has to be invoiced, taxed or
-  accounted for in Chile, whoever applies. All three go before NLnet for
-  that reason; OSTIF's application waits for the tag, as the next item
-  says.
-- **OSTIF once the tag for the audit exists.** That tag is the one on
-  `main` with stage 1's fixes, which RFC-0023 §3 freezes for the audit.
-  OSTIF's first step is a conversation that scopes the audit, so that
-  conversation starts from the frozen code, with stage 1's fixes in it.
-  Stage 1's report may come later: ADR-0084 §5 publishes it once every
-  advisory it needs is out, which can lag the tag. It is sent to OSTIF
-  then.
-  The cost is time: OSTIF's search for sponsors cannot start before the
-  tag exists.
+  accounted for in Chile, whoever applies.
 - **NLnet last.** It is the only one that pays money, and its European
   dimension makes it the least likely to accept. Its next deadline, 3
-  January 2027, comes before the others are likely to answer, and may
-  come before OSTIF is contacted at all.
+  January 2027, comes before the others are likely to answer.
 - **Withdrawing.** Once one program funds the whole scope of RFC-0023
   §1, the other applications are withdrawn.
 - **What every application states.** Only what the repository shows:
@@ -133,9 +121,8 @@ not: it is a 501(c)(6).
 
 ### Positive
 
-- Three applications can go out with no new legal entity and no money
-  to account for: two now, and OSTIF's once the tag for the audit
-  exists.
+- Three applications can go out now, with no new legal entity and no
+  money to account for.
 - Each application rests on what the repository shows, which is what a
   funder can check.
 - The steps and the costs of a non-profit are on record, for the day a
