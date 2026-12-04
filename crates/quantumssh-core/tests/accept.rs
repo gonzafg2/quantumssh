@@ -500,6 +500,37 @@ async fn window_change_without_a_pty_is_refused() {
 }
 
 #[tokio::test]
+async fn exec_cat_gets_stdin_sent_before_the_exec_first_and_in_order() {
+    // Data that arrives before `exec` is held in one buffer and handed to
+    // the command ahead of what follows; empty messages add nothing.
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let (mut stream, mut client) = authenticate(addr, &host_key).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    for data in [&b"one,"[..], b"", b"two,", b""] {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, data))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"cat"))
+        .await;
+    for data in [&b""[..], b"three"] {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, data))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_EOF, server_chan))
+        .await;
+
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    assert_eq!(stdout, b"one,two,three");
+    assert_eq!(exit, Some(0));
+}
+
+#[tokio::test]
 async fn shell_without_a_pty_runs_on_pipes() {
     // ADR-0038 §1: `shell` without a PTY starts `/bin/sh` on pipes, like
     // `exec`, and reads its commands from stdin.

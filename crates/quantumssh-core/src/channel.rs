@@ -24,7 +24,7 @@
 #![allow(clippy::redundant_pub_crate)]
 
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use tracing::info;
 
@@ -182,13 +182,16 @@ struct Driver<'a> {
     in_window: u32,
     /// Child-consumed inbound bytes not yet returned as `WINDOW_ADJUST`.
     credit_pending: u32,
+    /// The child's consumed total already counted, from `consumed_rx`.
+    consumed_seen: u64,
     /// Output chunk being sent, if any.
     pending_out: Option<PendingOut>,
     /// One inbound chunk awaiting handoff to the child's stdin.
     pending_stdin: Option<Vec<u8>>,
     /// Inbound data that arrived before `exec` was accepted, in one
     /// buffer. Every byte in it spent the window, so it holds at most the
-    /// window, and an empty `CHANNEL_DATA` adds nothing to it.
+    /// window's bytes; its allocation can reach about twice that, as a
+    /// `Vec` grows.
     pre_exec_stdin: Vec<u8>,
     /// The client sent `CHANNEL_EOF` (no more stdin).
     client_eof: bool,
@@ -257,6 +260,7 @@ impl<'a> Driver<'a> {
             out_max_pkt: 0,
             in_window: 0,
             credit_pending: 0,
+            consumed_seen: 0,
             pending_out: None,
             pending_stdin: None,
             pre_exec_stdin: Vec::new(),
@@ -442,11 +446,12 @@ where
                     None => d.child_out_closed = true,
                 }
             }
-            credit = recv_opt_consumed(consumed), if consumed_active => {
-                match credit {
-                    Some(n) => {
+            total = recv_opt_consumed(consumed), if consumed_active => {
+                match total {
+                    Some(total) => {
+                        let n = d.newly_consumed(total);
+                        let n = u32::try_from(n).unwrap_or(u32::MAX);
                         d.credit_pending = d.credit_pending.saturating_add(n);
-                        d.bytes_received = d.bytes_received.saturating_add(u64::from(n));
                     }
                     None => d.consumed_closed = true,
                 }
@@ -479,10 +484,14 @@ async fn recv_opt_out(rx: Option<&mut mpsc::Receiver<ChildChunk>>) -> Option<Chi
     }
 }
 
-/// Receives one stdin-consumed ack, or never resolves if absent.
-async fn recv_opt_consumed(rx: Option<&mut mpsc::UnboundedReceiver<u32>>) -> Option<u32> {
+/// Waits for the child's stdin-consumed total to change and returns it,
+/// `None` once the pumps have gone, or never resolves if absent.
+async fn recv_opt_consumed(rx: Option<&mut watch::Receiver<u64>>) -> Option<u64> {
     match rx {
-        Some(r) => r.recv().await,
+        Some(r) => match r.changed().await {
+            Ok(()) => Some(*r.borrow_and_update()),
+            Err(_) => None,
+        },
         None => std::future::pending().await,
     }
 }
@@ -645,12 +654,10 @@ impl Driver<'_> {
         {
             self.emit_started();
             self.finished_emitted = true;
-            // Credits still queued when the channel closes are bytes the
+            // Credits not yet read when the channel closes are bytes the
             // child received before it did: count them (ADR-0042).
-            if let Some(child) = self.child.as_mut() {
-                while let Ok(n) = child.consumed_rx.try_recv() {
-                    self.bytes_received = self.bytes_received.saturating_add(u64::from(n));
-                }
+            if let Some(total) = self.child.as_ref().map(|c| *c.consumed_rx.borrow()) {
+                self.newly_consumed(total);
             }
             let exit_status = self.exit_status.unwrap_or(EXIT_SPAWN_FAILED);
             let cert = self.authenticated.certificate.as_ref();
@@ -1081,10 +1088,23 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Keeps inbound data whose window is already spent. Before `exec` it
-    /// is appended to one buffer, so the memory it holds is the bytes the
-    /// window allowed, whatever the number of messages.
+    /// Counts the bytes the child accepted since the last call, from the
+    /// pumps' running total, and returns them.
+    const fn newly_consumed(&mut self, total: u64) -> u64 {
+        let n = total.saturating_sub(self.consumed_seen);
+        self.consumed_seen = total;
+        self.bytes_received = self.bytes_received.saturating_add(n);
+        n
+    }
+
+    /// Keeps inbound data whose window is already spent. An empty message
+    /// is dropped here, in every state, so it never reaches a buffer or a
+    /// pump. Before `exec` data is appended to one buffer, so it holds at
+    /// most the window's bytes whatever the number of messages.
     fn buffer_stdin(&mut self, data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
         if self.state == ChannelState::Idle {
             self.pre_exec_stdin.extend_from_slice(data);
         } else if self.child.is_some() {
