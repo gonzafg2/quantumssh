@@ -41,6 +41,7 @@ behaviour that a document of this project states.
 | openssh_hostkey_composite | ADR-0047: the negotiated host key algorithm is `ssh-mldsa44-ed25519` | never |
 | openssh_aes_gcm | ADR-0055 §5: a session runs on `aes256-gcm@openssh.com`, the second cipher | a client without AES-GCM |
 | server_offer | ADR-0021, ADR-0047: the server's KEXINIT lists are exactly the profile | never |
+| server_identification | Threat model §3.2.1, §5.1.1: the server identifies itself as `SSH-2.0-quantumssh`, with no release version | never |
 | negative_no_hybrid | ADR-0020: a classical-only key exchange finds no match, and nothing falls back | never |
 | negative_sntrup761 | ADR-0021: another post-quantum hybrid finds no match either | never |
 | negative_ed25519_hostkey | ADR-0047: a client limited to `ssh-ed25519` host keys finds no match | never |

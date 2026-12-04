@@ -119,6 +119,16 @@ compression stoc: none"
     [ "$got" = "$want" ] || fail "the server's offer is not the profile: $got"
 }
 
+# The server's identification line names the software and no release of
+# it, as the client reports it.
+case_server_identification() {
+    local v
+    v="$(ssh -v "${SSH_OPTS[@]}" "$HOST" true 2>&1)" || fail "ssh exited $?"
+    tr -d '\r' <<<"$v" \
+        | grep -x "debug1: Remote protocol version 2.0, remote software version quantumssh" >/dev/null \
+        || fail "the server's identification is not SSH-2.0-quantumssh: $(grep 'remote software version' <<<"$v")"
+}
+
 case_negative_no_hybrid() {
     refused_with "no matching key exchange method found. Their offer: mlkem768x25519-sha256,kex-strict-s-v00@openssh.com" \
         -o KexAlgorithms=curve25519-sha256

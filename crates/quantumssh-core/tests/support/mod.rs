@@ -502,7 +502,7 @@ pub async fn establish(
 ) -> (SealedClient, [u8; 32], Vec<u8>) {
     // Version exchange.
     let server_id = read_server_id(stream).await;
-    assert!(server_id.starts_with(b"SSH-2.0-quantumssh_"));
+    assert_eq!(server_id, b"SSH-2.0-quantumssh");
     stream.write_all(CLIENT_ID).await.unwrap();
     stream.write_all(b"\r\n").await.unwrap();
 
