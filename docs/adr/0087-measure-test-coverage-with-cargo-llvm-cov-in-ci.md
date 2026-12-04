@@ -1,7 +1,7 @@
 # ADR 0087: Measure the test suite's coverage with cargo-llvm-cov in CI, as a signal
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04
 - **Deciders:** Project lead
 - **Related:**
   - Follows the OpenSSF Best Practices self-assessment of 2026-12-04 (project 17478), whose one unmet criterion is `test_most`. Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
@@ -41,6 +41,9 @@ instrumentation, the stack-residue tests included. It measured:
 - lines: 85.6% (10,747 of 12,556);
 - regions: 84.0%;
 - functions: 85.9%.
+
+The job's first run on `main`, at `0bb1c50` on Linux x86_64, measured
+lines 85.7% (10,761 of 12,556) and functions 85.7% (1,303 of 1,520).
 
 The lowest files are the ones the other layers exercise and `cargo test`
 does not:
@@ -143,7 +146,8 @@ ADR-0039's single pinned stable release.
 
 - Code or configuration that implements this decision: the `coverage`
   job in `.github/workflows/ci.yml`, and the command in
-  `CONTRIBUTING.md` (the implementing pull request).
+  `CONTRIBUTING.md`
+  ([#349](https://github.com/gonzafg2/quantumssh/pull/349)).
 - Related ADRs: ADR-0039, ADR-0060, ADR-0062, ADR-0065, ADR-0067,
   ADR-0086.
 - Sources, checked on 2026-12-04:
