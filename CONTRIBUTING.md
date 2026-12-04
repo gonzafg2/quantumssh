@@ -81,6 +81,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 # Tests
 cargo test --workspace
 
+# Coverage of the tests (requires cargo-llvm-cov and the llvm-tools-preview
+# component; CI reports it in the coverage job, ADR-0087)
+cargo llvm-cov --workspace
+
 # Build, release profile (sanity check)
 cargo build --workspace --release
 
