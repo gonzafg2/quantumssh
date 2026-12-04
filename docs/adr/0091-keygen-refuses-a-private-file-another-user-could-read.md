@@ -124,6 +124,21 @@ mode, and refuse a file another user could read before drawing the key.
 - **An operator who generates a key on such a filesystem to move it
   elsewhere** must now generate it on a filesystem that keeps modes and
   owners.
+- **An NFSv4 mount whose id mapping fails** shows every file as owned by
+  `nobody`, so `keygen` refuses there although the NFS server still
+  enforces the mode. The server would refuse a key there too, by its
+  ownership rule, and the message names NFS id mapping as a likely
+  cause.
+- **The check sees only what the filesystem reports.** Two cases pass it
+  and still leave the key readable by another user. Both apply to the
+  server's own check as well, and threat model §4.3 leaves them to the
+  operator:
+  - **a filesystem that reports a safe mode and owner without enforcing
+    them**, such as a macOS volume that ignores ownership or cifs
+    mounted with `noperm`;
+  - **an extended ACL**, as on macOS, NFSv4 or ZFS, which can grant read
+    access that the mode does not show. A POSIX ACL on Linux cannot: the
+    group bits of the mode are its mask.
 
 ### Neutral
 

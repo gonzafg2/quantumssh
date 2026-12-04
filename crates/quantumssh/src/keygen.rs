@@ -140,7 +140,7 @@ fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
 }
 
 /// Steps 4 to 9 of ADR-0058 §3, with ADR-0091's check of the private
-/// file's mode after step 6. Each file this run creates is recorded in
+/// file's mode and owner after step 6. Each file this run creates is recorded in
 /// `created` before anything else can fail.
 fn write_pair<'a>(
     dir: &OwnedFd,
@@ -186,7 +186,8 @@ fn write_pair<'a>(
             message: format!(
                 "{}: {violation}, read back after keygen set mode 0600: another user could \
                  read a key there, and the filesystem may not keep file modes or owners, \
-                 as vfat does not; no key was written",
+                 as vfat does not, or NFS when it squashes root or cannot map ids; \
+                 no key was written",
                 private.path.display()
             ),
             key_written: false,
