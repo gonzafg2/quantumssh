@@ -79,7 +79,9 @@ non-profit until a program that fits requires one.
 - **OSTIF once the tag for the audit exists.** That tag is the one on
   `main` with stage 1's fixes, which RFC-0023 §3 freezes for the audit.
   OSTIF's first step is a conversation that scopes the audit, so it
-  starts from the code to audit and stage 1's report, both published.
+  starts from the frozen code, with stage 1's fixes in it. Stage 1's
+  report may come later: ADR-0084 §5 publishes it once every advisory
+  it needs is out, which can lag the tag. It is sent to OSTIF then.
   The cost is time: OSTIF's search for sponsors starts after stage 1's
   triage, not before.
 - **NLnet last.** It is the only one that pays money, and its European
