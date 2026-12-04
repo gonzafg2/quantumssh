@@ -36,7 +36,11 @@ pub const PLAINTEXT_BLOCK: usize = 8;
 
 /// The server identification string, without trailing CRLF
 /// (RFC 4253 §4.2).
-pub const SERVER_ID: &str = concat!("SSH-2.0-quantumssh_", env!("CARGO_PKG_VERSION"));
+///
+/// It carries only what §4.2 requires, the protocol version and a
+/// software name, and no release: threat model §3.2.1 and §5.1.1.
+/// `quantumssh --version` prints the release.
+pub const SERVER_ID: &str = "SSH-2.0-quantumssh";
 
 /// Maximum length of the peer's identification line including CRLF
 /// (RFC 4253 §4.2: "MUST be able to process" lines up to 255 bytes;
@@ -769,6 +773,14 @@ mod tests {
         assert!(SERVER_ID.starts_with("SSH-2.0-"));
         assert!(SERVER_ID.len() + 2 <= MAX_ID_LINE);
         parse_peer_id(SERVER_ID.as_bytes()).unwrap();
+    }
+
+    // Threat model §3.2.1, §5.1.1: an anonymous peer reads the software's
+    // name, and no release of it.
+    #[test]
+    fn server_id_names_no_release() {
+        assert_eq!(SERVER_ID, "SSH-2.0-quantumssh");
+        assert!(!SERVER_ID.contains(env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

@@ -455,6 +455,9 @@ sudo systemctl enable --now quantumssh
   `journalctl -u quantumssh` shows it as `server.config_error`.
 - The `server.started` record names the host-key fingerprint, so you
   can check it before the first connection.
+- The server identifies itself to every client as `SSH-2.0-quantumssh`,
+  with no release (threat model §5.1.1), so a scan does not tell which
+  release a host runs. On the host, `quantumssh --version` prints it.
 - The client must be OpenSSH 10.6 or newer (§10), because the server
   offers only `mlkem768x25519-sha256` (9.9 or newer) and only the
   `ssh-mldsa44-ed25519` host key (10.6 or newer). An older client fails
