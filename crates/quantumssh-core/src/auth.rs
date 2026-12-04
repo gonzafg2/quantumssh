@@ -295,7 +295,11 @@ impl AccountKeys {
 ///   refusal of a key the name does not list reads no account's file, so
 ///   it depends neither on whether the name is listed nor on how many
 ///   keys its file holds. Only a key the name lists goes on to that
-///   file;
+///   file. A key that another account lists is refused about 3 ns later
+///   than one in no file (measured in process, in release), as the index
+///   finds it and compares the names that list it with the name. That
+///   can tell whether some account lists the key, not which one, and it
+///   does not depend on whether the name is listed;
 /// - a certificate is verified all the same, and then fails as a wrong
 ///   key does.
 pub(crate) fn resolve_account(
@@ -1456,14 +1460,16 @@ mod tests {
         assert!(!resolves(&accounts, "alice", 4));
     }
 
-    /// The defect this index fixes: refusing a key in no file scanned the
-    /// listed name's file key by key, so it took longer for a listed name
-    /// the more keys its file held. With 100,000 keys, the old scan made
-    /// the refusals for `alice` thousands of times slower than those for
-    /// an unlisted name, in the fastest of three runs: 230 to 280 ms
-    /// against 7 to 8 µs in release, 0.9 s against 160 µs in debug. Each
-    /// name is timed three times and its fastest run kept, and the bound
-    /// leaves room for scheduling noise.
+    /// The defect this index fixes: refusing a key the name does not list
+    /// scanned the listed name's file key by key, so it took longer for a
+    /// listed name the more keys its file held. The test probes with a key
+    /// in no file and with one another account lists, the two branches of
+    /// the index lookup. With 100,000 keys, the old scan made the refusals
+    /// for `alice` thousands of times slower than those for an unlisted
+    /// name, in the fastest of three runs: 230 to 280 ms against 7 to 8 µs
+    /// in release, 0.9 s against 160 µs in debug, for a key in no file.
+    /// Each name is timed three times and its fastest run kept, and the
+    /// bound leaves room for scheduling noise.
     #[test]
     fn refusing_an_unlisted_key_does_not_scan_the_name_s_file() {
         const KEYS: usize = 100_000;
@@ -1486,14 +1492,14 @@ mod tests {
             .collect();
         let mut accounts = AccountKeys::default();
         accounts.insert("alice".into(), AuthorizedKeys { keys });
-        let probe = blob_of(9);
-        let time = |user: &str| {
+        accounts.insert("bob".into(), account_keys(&[8]));
+        let time = |user: &str, probe: &[u8]| {
             let start = std::time::Instant::now();
             for _ in 0..ROUNDS {
                 assert!(
                     resolve_account(
                         KEY_ALGORITHM,
-                        std::hint::black_box(&probe),
+                        std::hint::black_box(probe),
                         user,
                         &accounts,
                         None
@@ -1503,13 +1509,17 @@ mod tests {
             }
             start.elapsed()
         };
-        let fastest = |user: &str| (0..3).map(|_| time(user)).min().expect("three runs");
-        let listed = fastest("alice");
-        let unlisted = fastest("mallory");
-        assert!(
-            listed < unlisted * 10 + std::time::Duration::from_millis(50),
-            "refusals for a listed name took {listed:?}, for an unlisted one {unlisted:?}"
-        );
+        let fastest =
+            |user: &str, probe: &[u8]| (0..3).map(|_| time(user, probe)).min().expect("three runs");
+        for (probe, which) in [(blob_of(9), "in no file"), (blob_of(8), "listed by bob")] {
+            let listed = fastest("alice", &probe);
+            let unlisted = fastest("mallory", &probe);
+            assert!(
+                listed < unlisted * 10 + std::time::Duration::from_millis(50),
+                "refusals of a key {which} took {listed:?} for a listed name, \
+                 {unlisted:?} for an unlisted one"
+            );
+        }
     }
 
     #[test]
