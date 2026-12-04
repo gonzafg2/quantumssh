@@ -1,6 +1,6 @@
 # ADR 0085: Apply for the audit first where the funder contracts the auditor, and create no non-profit for now
 
-- **Status:** Proposed
+- **Status:** Proposed; the **When** of §1's OSTIF row ("Now") is superseded by [ADR-0088](0088-contact-ostif-once-the-tag-for-the-audit-exists.md), which contacts OSTIF once the tag for the audit exists
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
