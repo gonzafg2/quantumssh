@@ -394,7 +394,7 @@ and login shell
 |---|---|
 | Remove an account from `[[account]]` | at the next restart |
 | Remove a key from an account's key file | at the next restart, because key files load at startup |
-| `userdel` the account, or give it UID 0 | at its next connection, which fails as a wrong key does |
+| `userdel` the account, or give it UID 0 or the UID of `quantumssh` | at its next connection, which fails as a wrong key does |
 | Remove the account from a group | at its next session |
 | `passwd -l`, or an expiry date | never: account mode does not read `/etc/shadow`. Remove the account from `[[account]]` and restart, or remove it from `/etc/passwd`. Emptying its key file is not enough when `trusted_user_ca_keys` is set, because a certificate whose principals include the name still logs in |
 

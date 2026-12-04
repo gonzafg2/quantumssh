@@ -3,7 +3,8 @@
 # run_openssh_client.sh, which supplies fail, skip, wait_for, port_open,
 # log_has, with_tty, start_server and stop_server, the option arrays
 # COMMON, SSH_OPTS and COPY_OPTS, and BIN, PORT, HOST, WORK, LOG and
-# CASE_DIR; for the account cases, account_mode, acct_ssh and ACCT_PORT.
+# CASE_DIR; for the account cases, account_mode, acct_ssh, ACCT_PORT,
+# ACCT_DIR and ACCT_BIN.
 #
 # One function per case, `case_<name>`, with a line in CASES.md that says
 # which document the case checks. A case fails through fail(), or by any
@@ -739,6 +740,38 @@ case_account_unlisted_refused() {
         fi
         offered_and_denied "$WORK/acct_alice" "$out"
     done
+}
+
+# RFC-0019 §4, ADR-0064 §2: a listed account whose UID becomes the
+# service account's after the start fails as a wrong key does. Account
+# mode does not start with a listed account that has that UID
+# (ADR-0066 §1), so qssh-late is listed by a second server, on its own
+# port, while it has no entry, and gets the UID once that server listens.
+case_account_service_uid_refused() {
+    account_mode || return 0
+    local late_port=$((10#$PORT + 1)) main_srv=$SRV config=$ACCT_DIR/late.toml out
+    # userdel needs --force: the service account's processes share the UID.
+    ! getent passwd qssh-late >/dev/null || userdel --force qssh-late
+    ssh-keygen -t ed25519 -N "" -f "$WORK/acct_late" -q
+    install -o root -g root -m 0644 "$WORK/acct_late.pub" "$ACCT_DIR/keys/qssh-late"
+    {
+        printf 'schema_version = 1\n\n[server]\nlisten = "127.0.0.1:%s"\n' "$late_port"
+        printf 'host_key = "%s/host_key"\n\n' "$ACCT_DIR"
+        printf '[[account]]\nname = "qssh-late"\nauthorized_keys = "%s/keys/qssh-late"\n' "$ACCT_DIR"
+    } >"$config"
+    chmod 0644 "$config"
+    LOG=$CASE_DIR/server.log
+    "$ACCT_BIN" --config "$config" --log-format json --require-account-mode >"$LOG" 2>&1 &
+    SRV=$!
+    wait_for 10 port_open "$late_port" || fail "the second account-mode server never listened on port $late_port"
+    useradd --no-create-home --shell /bin/sh --non-unique --uid "$(id -u quantumssh)" qssh-late
+    if out="$(ssh -v -i "$WORK/acct_late" -p "$late_port" "${COMMON[@]}" qssh-late@127.0.0.1 true 2>&1)"; then
+        fail "qssh-late logged in with the service account's UID"
+    fi
+    offered_and_denied "$WORK/acct_late" "$out"
+    userdel --force qssh-late
+    stop_server
+    SRV=$main_srv
 }
 
 case_account_key_bound_to_account() {

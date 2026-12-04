@@ -208,5 +208,8 @@ pub fn credentials(entries: &[AccountEntry], ca_set: bool) -> Result<AccountMode
     Ok(AccountMode {
         keys,
         resolve: Arc::new(account::resolve),
+        // The launcher started this server with the service account's
+        // UID (ADR-0066 §2).
+        service_uid: rustix::process::getuid().as_raw(),
     })
 }
