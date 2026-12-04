@@ -60,7 +60,7 @@ apt-get install -y -qq --no-install-recommends \
 [ "$(ssh -V 2>&1)" = "$SSH_V_EXPECTED" ] || { echo "capture: ssh -V is not the pinned client" >&2; exit 1; }
 
 toolchain="$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' /src/rust-toolchain.toml)"
-curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain "$toolchain"
+bash /src/scripts/install-rustup.sh -y -q --profile minimal --default-toolchain "$toolchain"
 . "$HOME/.cargo/env"
 mkdir /work
 tar --exclude=./target -C /src -cf - . | tar -C /work -xf -

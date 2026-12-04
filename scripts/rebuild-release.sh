@@ -25,7 +25,8 @@ set -euo pipefail
 # this repository's workflows.
 IMAGE=buildpack-deps@sha256:e7fa9e45c297f7b752fb6337df32cd744f354b3d7494195e151ece03fdb7e3e8
 # rustup-init 1.29.3, by the SHA-256 static.rust-lang.org publishes for
-# it (checked 2026-12-02).
+# it (checked 2026-12-02). scripts/install-rustup.sh reads these three
+# lines for the other containers that install rustup.
 RUSTUP_VERSION=1.29.3
 RUSTUP_SHA256_X86_64=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 RUSTUP_SHA256_AARCH64=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282

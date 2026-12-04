@@ -101,8 +101,7 @@ if [ "$mode" = build ]; then
             -w /src "$image" bash -euo pipefail -c '
                 tar --warning=no-unknown-keyword -xf - >&2
                 if ! [ -x /root/.cargo/bin/rustup ]; then
-                    curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs |
-                        sh -s -- -y --profile minimal --default-toolchain none >&2
+                    bash scripts/install-rustup.sh -y --profile minimal --default-toolchain none
                 fi
                 . /root/.cargo/env
                 bash scripts/fuzz-prepare.sh "$1" >&2
