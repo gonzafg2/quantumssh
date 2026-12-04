@@ -27,6 +27,16 @@ Phase 2 (“Usable”) is done and shipped as `0.1.0`, the first public release 
 
 Supporting infrastructure (DNS, TLS, email, signing, repository hardening) is described in [`docs/infrastructure.md`](./docs/infrastructure.md); independent verification recipes live in [`docs/operations.md`](./docs/operations.md). Decision records live in [`docs/adr/`](./docs/adr/) and [`docs/rfcs/`](./docs/rfcs/). Running the server under systemd: [`docs/deployment.md`](./docs/deployment.md).
 
+## Install
+
+QuantumSSH is alpha software and has had no security audit yet: it is not for production before Phase 3.
+
+- **Release binaries.** Each [release](https://github.com/gonzafg2/quantumssh/releases) publishes static Linux binaries (`x86_64`, `aarch64`) and a macOS arm64 binary, with a PGP-signed `SHA256SUMS` and build provenance. Verify a download as [`SECURITY.md`](./SECURITY.md#verifying-a-release) explains before you install it.
+- **Homebrew** (macOS arm64, Linux), for a single-user evaluation: `brew install gonzafg2/quantumssh/quantumssh`.
+- **From source**, with the Rust toolchain [`rust-toolchain.toml`](./rust-toolchain.toml) pins: `cargo build --release`.
+
+To run it as a service, follow [`docs/deployment.md`](./docs/deployment.md): systemd, the configuration file, account mode, Homebrew and Windows through WSL2. Clients must be OpenSSH 10.6 or newer ([§10](./docs/deployment.md#10-clients-openssh-106-or-newer)).
+
 ---
 
 ## The problem
