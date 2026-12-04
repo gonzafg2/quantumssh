@@ -171,9 +171,10 @@ report, from the acknowledgement to the published advisory:
    you reported.
 4. **Release and advisory.** The advisory is published with the release
    that fixes the issue, or when the embargo ends, whichever comes
-   first. It names the affected and fixed versions, carries the CVE
-   identifier when one is warranted, and credits you as you asked. The
-   release notes point to it.
+   first. It names the affected versions and, once a fix is released,
+   the fixed ones; it carries the CVE identifier when one is warranted,
+   and credits you as you asked. The notes of the release that fixes
+   the issue point to it.
 
 An incident in the project's own infrastructure, such as an exposed
 release key, a compromised maintainer account or signing key, or a
