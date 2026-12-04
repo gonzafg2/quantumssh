@@ -1,7 +1,7 @@
 # ADR 0091: `keygen` refuses a private file another user could read
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04 (accepted with the implementing PR [#356](https://github.com/gonzafg2/quantumssh/pull/356); drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0058](0058-quantumssh-keygen-subcommand.md) §3: a check of the private file's mode and owner between steps 6 and 7, and a second function `keygen::run` takes for its tests.
