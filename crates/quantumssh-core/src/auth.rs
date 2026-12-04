@@ -337,19 +337,24 @@ pub(crate) fn resolve_account(
 /// [`crate::account::resolve`] in the binary, a fixture in tests.
 pub type AccountResolver = Arc<dyn Fn(&str) -> Result<AccountRecord, ResolveError> + Send + Sync>;
 
-/// Account mode's authentication inputs (RFC-0019 §1): the key files and
-/// the record read.
+/// Account mode's authentication inputs (RFC-0019 §1): the key files, the
+/// record read, and the UID that read refuses besides 0.
 pub struct AccountMode {
     /// One key file per listed account.
     pub keys: AccountKeys,
     /// Reads the account's record once a credential has verified.
     pub resolve: AccountResolver,
+    /// The service account's UID, which the network server runs as
+    /// (ADR-0066 §1). The launcher refuses every session with it
+    /// (ADR-0064 §2).
+    pub service_uid: u32,
 }
 
 impl fmt::Debug for AccountMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AccountMode")
             .field("keys", &self.keys)
+            .field("service_uid", &self.service_uid)
             .finish_non_exhaustive()
     }
 }
@@ -382,8 +387,10 @@ pub(crate) fn resolve_for(
 
 /// RFC-0019 §4's read of the account's record, once a credential for it
 /// has verified and before `SSH_MSG_USERAUTH_SUCCESS`. It runs on the
-/// blocking pool, since it reads two files. The error is the fixed reason
-/// of the diagnostic record that a refusal leaves.
+/// blocking pool, since it reads two files. A record with UID 0 or the
+/// service account's UID is refused, as the launcher would refuse its
+/// sessions (ADR-0064 §2). The error is the fixed reason of the
+/// diagnostic record that a refusal leaves.
 pub(crate) async fn read_account(
     mode: &AccountMode,
     user: &str,
@@ -391,8 +398,9 @@ pub(crate) async fn read_account(
     let resolve = Arc::clone(&mode.resolve);
     let user = user.to_owned();
     match tokio::task::spawn_blocking(move || resolve(&user)).await {
-        Ok(Ok(record)) if record.uid != 0 => Ok(record),
-        Ok(Ok(_)) => Err("uid_0"),
+        Ok(Ok(record)) if record.uid == 0 => Err("uid_0"),
+        Ok(Ok(record)) if record.uid == mode.service_uid => Err("service_uid"),
+        Ok(Ok(record)) => Ok(record),
         Ok(Err(ResolveError::Unresolved(reason))) => Err(reason.as_str()),
         Ok(Err(ResolveError::File(_))) => Err("file_check_failed"),
         Err(_) => Err("lookup_failed"),

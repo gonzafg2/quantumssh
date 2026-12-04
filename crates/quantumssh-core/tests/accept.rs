@@ -1474,8 +1474,12 @@ fn record(name: &str, uid: u32) -> quantumssh_core::account::AccountRecord {
     }
 }
 
+/// The service account's UID in [`account_server`].
+const SERVICE_UID: u32 = 999;
+
 /// `alice` (UID 1001) with key 1, `deploy` (UID 1002) with key 2, `toor`
-/// (UID 0) with key 3; any other name has no record.
+/// (UID 0) and `twin` (the service account's UID) with key 3; any other
+/// name has no record.
 async fn account_server() -> (
     std::net::SocketAddr,
     std::sync::Arc<quantumssh_core::host_key::HostKey>,
@@ -1490,6 +1494,7 @@ async fn account_server() -> (
         "alice" => Ok(record("alice", 1001)),
         "deploy" => Ok(record("deploy", 1002)),
         "toor" => Ok(record("toor", 0)),
+        "twin" => Ok(record("twin", SERVICE_UID)),
         _ => Err(quantumssh_core::account::ResolveError::Unresolved(
             quantumssh_core::account::Unresolved::NoEntry,
         )),
@@ -1499,9 +1504,11 @@ async fn account_server() -> (
             ("alice", &[&keys[0]]),
             ("deploy", &[&keys[1]]),
             ("toor", &[&keys[2]]),
+            ("twin", &[&keys[2]]),
             ("ghost", &[&keys[0]]),
         ],
         resolve,
+        SERVICE_UID,
     )
     .await;
     (addr, host_key, keys)
@@ -1557,6 +1564,18 @@ async fn account_mode_a_record_that_does_not_resolve_fails_the_login() {
     );
     assert_eq!(
         userauth_reply_as(addr, &host_key, b"ghost", &keys[0], true).await,
+        auth::SSH_MSG_USERAUTH_FAILURE
+    );
+}
+
+/// ADR-0064 §2: the launcher refuses every session with the service
+/// account's UID, so the record read at authentication refuses that UID
+/// as it refuses 0, and the login fails as a wrong key does.
+#[tokio::test]
+async fn account_mode_the_service_accounts_uid_fails_the_login() {
+    let (addr, host_key, keys) = account_server().await;
+    assert_eq!(
+        userauth_reply_as(addr, &host_key, b"twin", &keys[2], true).await,
         auth::SSH_MSG_USERAUTH_FAILURE
     );
 }

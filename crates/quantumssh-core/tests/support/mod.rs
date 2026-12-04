@@ -216,10 +216,12 @@ pub async fn start_server_full(
 }
 
 /// A server in account mode (RFC-0019): each listed account with the
-/// keys of its key file, and `resolve` in place of `/etc/passwd`.
+/// keys of its key file, `resolve` in place of `/etc/passwd`, and
+/// `service_uid` as the service account's UID.
 pub async fn start_server_accounts(
     accounts: &[(&str, &[&SigningKey])],
     resolve: auth::AccountResolver,
+    service_uid: u32,
 ) -> (SocketAddr, Arc<HostKey>) {
     let host_key = Arc::new(HostKey::from_seeds(&HOST_KEY_SEEDS));
     let mut keys = auth::AccountKeys::default();
@@ -242,7 +244,11 @@ pub async fn start_server_accounts(
         listen: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
         handshake_timeout: budget,
         host_key: Arc::clone(&host_key),
-        credentials: auth::Credentials::Accounts(Arc::new(auth::AccountMode { keys, resolve })),
+        credentials: auth::Credentials::Accounts(Arc::new(auth::AccountMode {
+            keys,
+            resolve,
+            service_uid,
+        })),
         trusted_user_ca_keys: None,
         rekey: RekeyThresholds::bsi_defaults(budget),
         limits: Limits::default(),
