@@ -606,6 +606,53 @@ case_keygen_host_key_serves() {
 }
 
 # ---------------------------------------------------------------------
+# Admission control (ADR-0028).
+
+# A source that has spent its burst is closed before the server's
+# identification string, and the refusal is logged with the limit it
+# hit. A second server, on its own port, admits a burst of one
+# connection per source, refilled at one a second. It is ready once it
+# logs server.started: start_server's probe is a connection, and would
+# spend the token. The first connection reads the identification
+# string, so it is past admission; the stock client connects
+# milliseconds later, far inside the second the next token takes, so it
+# is refused however the refill rounds. How a refill credits time below
+# a millisecond is left to admission.rs's unit tests: a stock client
+# cannot drive it deterministically.
+case_accept_rate_refused() {
+    local rate_port=$((10#$PORT + 5)) main_srv=$SRV main_log=$LOG id_line out
+    printf 'schema_version = 1\n\n[limits]\naccept_rate = 1\naccept_burst = 1\n' >"$CASE_DIR/config.toml"
+    LOG=$CASE_DIR/server.log
+    "$BIN" --config "$CASE_DIR/config.toml" \
+        --listen "127.0.0.1:$rate_port" \
+        --host-key "$WORK/hostkey" \
+        --authorized-keys "$WORK/authorized_keys" \
+        --log-format json \
+        >"$LOG" 2>&1 &
+    SRV=$!
+    wait_for 10 log_has server.started || fail "the server never started on port $rate_port"
+    id_line="$(head -n 1 <"/dev/tcp/127.0.0.1/$rate_port" | tr -d '\r')" \
+        || fail "the first connection failed"
+    case "$id_line" in
+        SSH-2.0-*) ;;
+        *) fail "the first connection read no identification string: '$id_line'" ;;
+    esac
+    if out="$(ssh -v -i "$WORK/clientkey" -p "$rate_port" "${COMMON[@]}" "$HOST" true 2>&1)"; then
+        fail "the second connection within the second was NOT refused"
+    fi
+    # The client reads an end of file, or a reset when its own
+    # identification string reached the server before the close. Only
+    # -v names the exchange for an end of file.
+    grep -qE 'kex_exchange_identification: (Connection closed by remote host|read: Connection reset by peer)' <<<"$out" \
+        || fail "refused for another reason: $out"
+    wait_for 5 log_has connection.refused '"limit":"accept_rate"' \
+        || fail "no connection.refused with limit accept_rate"
+    stop_server
+    SRV=$main_srv
+    LOG=$main_log
+}
+
+# ---------------------------------------------------------------------
 # Account mode (ADR-0068). Each case starts with account_mode, which
 # skips it where account mode cannot run. The listed accounts are
 # qssh-alice, qssh-deploy and qssh-nologin, each with its own key;
