@@ -22,7 +22,7 @@
 # Env overrides:
 #   QUANTUMSSH_BIN       the binary under test (default
 #                        ./target/release/quantumssh)
-#   QUANTUMSSH_PORT      the first of five consecutive ports (default 2222)
+#   QUANTUMSSH_PORT      the first of six consecutive ports (default 2222)
 #   INTEROP_ALLOW_SKIP   the cases this leg may skip, space-separated. A
 #                        skip that is not named here fails the run. The PR
 #                        gate and the Linux release legs set none.

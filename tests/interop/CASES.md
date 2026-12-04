@@ -79,6 +79,7 @@ behaviour that a document of this project states.
 | sftp_unsupported_extensions | ADR-0041 §6: `statvfs`, `hardlink` and `copy-data` are not supported | never |
 | keygen_read_by_ssh_keygen | RFC-0018 §6, ADR-0058 §4: `ssh-keygen` reads the key that `quantumssh keygen` wrote | never |
 | keygen_host_key_serves | RFC-0018 §6, ADR-0058 §4: a server started with that key serves the stock client | never |
+| accept_rate_refused | ADR-0028, RFC-0014 §3: with `accept_burst = 1` at `accept_rate = 1`, a second connection from one source within the second is closed before the server's identification string, and logged as `connection.refused` with `limit` `accept_rate` | never |
 | account_session_identity | RFC-0020 §4, §5: `id -u`, `id -g`, `id -G`, `pwd -P`, `HOME`, `USER`, `LOGNAME`, `SHELL` and `PATH` match the account's record, its groups and ADR-0065 §3's `PATH` | where account mode cannot run (ADR-0068 §1) |
 | account_login_shell | RFC-0020 §4: `shell` on a PTY runs the account's login shell as a login shell, so `$0` is `-bash` | where account mode cannot run (ADR-0068 §1) |
 | account_pty_owner | RFC-0020 §4, ADR-0064 §2: the session's terminal is owned by the account, with mode `0600` | where account mode cannot run (ADR-0068 §1) |
