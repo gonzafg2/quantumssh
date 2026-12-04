@@ -69,13 +69,19 @@ non-profit until a program that fits requires one.
 | Order | Program | Applicant | When |
 |---|---|---|---|
 | 1 | Sovereign Tech Resilience | The project, represented by the maintainer | Now: it reviews applications as they arrive |
-| 2 | OSTIF | The project, represented by the maintainer | Now, through its intake form |
+| 2 | OSTIF | The project, represented by the maintainer | Once the tag for the audit exists, through its intake form |
 | 3 | OTF Security Lab | The maintainer, as an individual | Now |
 | 4 | NLnet Restack | The company | At a call after these three answer, if none funds the full scope |
 
 - **Why these three first.** In each, the program arranges the audit and
   chooses the firm, and the program or its sponsors pay it. No money reaches the project, so nothing has to be invoiced, taxed or
   accounted for in Chile, whoever applies.
+- **OSTIF once the tag for the audit exists.** That tag is the one on
+  `main` with stage 1's fixes, which RFC-0023 §3 freezes for the audit.
+  OSTIF's first step is a conversation that scopes the audit, so it
+  starts from the code to audit and stage 1's report, both published.
+  The cost is time: OSTIF's search for sponsors starts after stage 1's
+  triage, not before.
 - **NLnet last.** It is the only one that pays money, and its European
   dimension makes it the least likely to accept. Its next deadline, 3
   January 2027, comes before the others are likely to answer.
@@ -121,8 +127,9 @@ not: it is a 501(c)(6).
 
 ### Positive
 
-- Three applications can go out now, with no new legal entity and no
-  money to account for.
+- Three applications can go out with no new legal entity and no money
+  to account for: two now, and OSTIF's once the tag for the audit
+  exists.
 - Each application rests on what the repository shows, which is what a
   funder can check.
 - The steps and the costs of a non-profit are on record, for the day a
