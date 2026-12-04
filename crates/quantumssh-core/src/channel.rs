@@ -2154,6 +2154,24 @@ mod tests {
         assert_eq!(d.pre_exec_stdin, expected);
     }
 
+    #[tokio::test]
+    async fn empty_data_after_exec_queues_nothing_for_the_child() {
+        // After `exec` an empty message spends no window either: it must
+        // not become a chunk for the pump, or a zero-byte write.
+        let scope = ChildScope::default();
+        let mut d = Driver::new(bare_key(), &scope);
+        d.state = ChannelState::Running;
+        d.child = Some(exec::spawn(Program::Exec("cat"), &scope).expect("spawn"));
+        for _ in 0..1000 {
+            d.buffer_stdin(b"");
+        }
+        assert_eq!(d.pending_stdin, None, "empty data must queue nothing");
+        d.buffer_stdin(b"x");
+        assert_eq!(d.pending_stdin.as_deref(), Some(&b"x"[..]));
+        drop(d);
+        scope.join().await;
+    }
+
     #[test]
     fn drop_without_exec_emits_nothing() {
         let scope = ChildScope::default();

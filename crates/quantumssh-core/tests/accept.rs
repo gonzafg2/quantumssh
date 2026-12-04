@@ -658,6 +658,63 @@ async fn cancel_safety_under_load() {
 }
 
 #[tokio::test]
+async fn stdin_past_the_window_flows_as_the_command_reads_it() {
+    // ADR-0023: 3 MiB of stdin exceeds the server's 2 MiB window, which is
+    // spent before the exec, so the rest can only be sent once the server
+    // returns the window the command's reads free with WINDOW_ADJUST.
+    const WINDOW: usize = 2 * 1024 * 1024;
+    const PACKET: usize = 32 * 1024;
+    const N: usize = 3 * 1024 * 1024;
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let (mut stream, mut client) = authenticate(addr, &host_key).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    let chunk = vec![b'x'; PACKET];
+    for _ in 0..WINDOW / PACKET {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, &chunk))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"wc -c"))
+        .await;
+
+    // Without a WINDOW_ADJUST the read below fails at its budget.
+    let mut sent = WINDOW;
+    let mut window = 0;
+    while sent < N {
+        let pkt = client.read_sealed(&mut stream).await;
+        let mut r = Reader::new(&pkt);
+        if r.byte().unwrap() != CH_WINDOW_ADJUST {
+            continue; // CHANNEL_SUCCESS for the exec
+        }
+        let _ = r.uint32().unwrap();
+        window += usize::try_from(r.uint32().unwrap()).unwrap();
+        while sent < N && window > 0 {
+            let n = PACKET.min(window).min(N - sent);
+            client
+                .write_sealed(&mut stream, &channel_data(server_chan, &chunk[..n]))
+                .await;
+            sent += n;
+            window -= n;
+        }
+    }
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_EOF, server_chan))
+        .await;
+
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    let count = String::from_utf8(stdout).expect("utf-8");
+    assert_eq!(
+        count.trim().parse::<usize>(),
+        Ok(N),
+        "the command read every byte"
+    );
+    assert_eq!(exit, Some(0));
+}
+
+#[tokio::test]
 async fn auth_failure_on_wrong_signature() {
     let auth_signing = SigningKey::from_bytes(&[77u8; 32]);
     let auth_vk = auth_signing.verifying_key();
