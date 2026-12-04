@@ -78,13 +78,20 @@ impl Refusal {
     }
 }
 
-/// Integer token bucket (no floats, no drift): `level` tokens plus the
-/// timestamp of the last refill accounting; partial-second remainders
-/// are preserved by advancing `refilled_at` only by the time the added
-/// tokens represent.
+/// Billionths of a token per token: a refill credits elapsed
+/// nanoseconds times tokens per second, in this unit.
+const CREDIT_PER_TOKEN: u128 = 1_000_000_000;
+
+/// Integer token bucket (no floats, no drift): `level` whole tokens,
+/// `carry` the part of the next token already earned, in billionths of
+/// a token, and `refilled_at` the instant up to which elapsed time has
+/// been credited. Each refill credits the time since `refilled_at`
+/// once, exactly, and keeps in `carry` what it did not turn into a
+/// whole token.
 #[derive(Debug)]
 struct Bucket {
     level: u32,
+    carry: u128,
     refilled_at: Instant,
 }
 
@@ -92,29 +99,31 @@ impl Bucket {
     const fn full(limits: &Limits, now: Instant) -> Self {
         Self {
             level: limits.accept_burst,
+            carry: 0,
             refilled_at: now,
         }
     }
 
     fn refill(&mut self, limits: &Limits, now: Instant) {
-        let elapsed_ms =
-            u64::try_from(now.duration_since(self.refilled_at).as_millis()).unwrap_or(u64::MAX);
-        let added = elapsed_ms.saturating_mul(u64::from(limits.accept_rate)) / 1000;
-        if added == 0 {
+        // An instant before the last refill credits nothing and does
+        // not move the clock back.
+        let Some(elapsed) = now.checked_duration_since(self.refilled_at) else {
             return;
-        }
-        let capped = u32::try_from(added.min(u64::from(limits.accept_burst))).unwrap_or(u32::MAX);
+        };
+        self.refilled_at = now;
+        let credit = elapsed
+            .as_nanos()
+            .saturating_mul(u128::from(limits.accept_rate))
+            .saturating_add(self.carry);
+        let added = credit / CREDIT_PER_TOKEN;
+        let capped = u32::try_from(added.min(u128::from(limits.accept_burst))).unwrap_or(u32::MAX);
         self.level = self.level.saturating_add(capped).min(limits.accept_burst);
-        if self.level == limits.accept_burst {
-            // Full: the remainder is irrelevant, reset the clock.
-            self.refilled_at = now;
+        // Full: the part of a token is irrelevant.
+        self.carry = if self.level == limits.accept_burst {
+            0
         } else {
-            // Advance only by the time the added tokens represent, so
-            // sub-second remainders keep accruing.
-            self.refilled_at += std::time::Duration::from_millis(
-                added.saturating_mul(1000) / u64::from(limits.accept_rate),
-            );
-        }
+            credit % CREDIT_PER_TOKEN
+        };
     }
 
     fn try_take(&mut self, limits: &Limits, now: Instant) -> bool {
@@ -431,6 +440,50 @@ mod tests {
         assert_eq!(a.try_admit(v4(1), half).unwrap_err(), Refusal::AcceptRate);
         let full = now + Duration::from_secs(1);
         drop(a.try_admit(v4(1), full).expect("remainder accrued"));
+    }
+
+    fn uncapped(accept_rate: u32) -> Limits {
+        Limits {
+            max_connections: 10_000,
+            max_half_open: 10_000,
+            max_per_source: 10_000,
+            accept_rate,
+            accept_burst: 10,
+        }
+    }
+
+    /// A rate whose token costs less than a millisecond: the time one
+    /// token was credited for is not credited again.
+    #[test]
+    fn credited_time_is_not_credited_twice() {
+        let a = Admission::new(uncapped(1001));
+        let t0 = Instant::now();
+        let _burst: Vec<_> = (0..10)
+            .map(|_| a.try_admit(v4(1), t0).expect("burst"))
+            .collect();
+        assert_eq!(a.try_admit(v4(1), t0).unwrap_err(), Refusal::AcceptRate);
+        let t1 = t0 + Duration::from_millis(1);
+        let _g = a.try_admit(v4(1), t1).expect("one token accrued in 1 ms");
+        assert_eq!(a.try_admit(v4(1), t1).unwrap_err(), Refusal::AcceptRate);
+    }
+
+    /// A rate that does not divide a second: a second of 1 ms steps
+    /// credits exactly `accept_rate` tokens.
+    #[test]
+    fn one_second_of_refills_credits_exactly_the_rate() {
+        let a = Admission::new(uncapped(501));
+        let t0 = Instant::now();
+        let mut guards: Vec<_> = (0..10)
+            .map(|_| a.try_admit(v4(1), t0).expect("burst"))
+            .collect();
+        let burst = guards.len();
+        for ms in 1..=1000 {
+            let t = t0 + Duration::from_millis(ms);
+            while let Ok(g) = a.try_admit(v4(1), t) {
+                guards.push(g);
+            }
+        }
+        assert_eq!(guards.len() - burst, 501);
     }
 
     #[test]
