@@ -92,16 +92,21 @@ changes as follows:
   A unit test, Linux only, with `python3`. A child exits while its own
   tracer holds it. `wait_exit` must not end while the tracer lives, and
   must end once the tracer is killed.
-- **`tests/privsep/run_account_mode.sh`, step 2.** A session leader of
-  `qssh-alice` exits under a tracer. Another session must still start,
-  and `SIGTERM` must still stop the launcher.
-- **Shared program.** Both run the same program,
+- **The conformance case `account_traced_leader`** (ADR-0062 §8). A
+  session leader of `qssh-alice` exits under a tracer. Meanwhile, a
+  session of `qssh-deploy` must start, and the hidden session must stay
+  open. Once the tracer is killed, the session must end with the
+  leader's exit status.
+- **`tests/privsep/run_account_mode.sh`, steps 2 and 3.** With a leader
+  hidden the same way, `SIGTERM` must still stop the launcher. No client
+  can see that.
+- **Shared program.** All three run the same program,
   `tests/privsep/traced_exit.py`.
 - **Against the old code:**
   - without the peek, the unit test fails with "the wait ended while
     the child could not be reaped";
-  - against the 0.4.0 binary, the privsep check fails with "a session
-    did not start while a traced leader was unreaped".
+  - against the 0.4.0 binary, the conformance case fails with "a
+    session did not start while a traced leader was unreaped".
 
 ## Consequences
 
@@ -122,9 +127,17 @@ changes as follows:
 
 ### Neutral
 
-- **A hidden leader's session keeps its client connection open** until
-  the tracer lets go. The tracer runs as the same account, which could
-  hold that connection open anyway.
+- **A hidden leader's session keeps its place under `limits`** until the
+  tracer lets go, even after its client is gone:
+  - the server closes the TCP connection;
+  - the connection's task waits for the session's `exited` before it
+    ends, and holds its admission slot until then (ADR-0038 §6,
+    ADR-0064 §1);
+  - so the session counts towards `max_connections` and
+    `max_per_source`, and the launcher's table stays within its bound.
+
+  An account could already hold as many places by keeping its sessions
+  open.
 - **`ptrace_scope` 2 or 3 removes the case.** The fix does not depend
   on it.
 

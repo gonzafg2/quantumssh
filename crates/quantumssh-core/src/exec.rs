@@ -539,9 +539,12 @@ pub(crate) async fn wait_exit(pid: Pid) {
     }
 }
 
-/// `waitid(EXITED | NOHANG | NOWAIT)`: true once the child has exited,
-/// which leaves it a zombie. An error also ends the wait; the reap then
-/// reports it.
+/// `waitid(EXITED | NOHANG | NOWAIT)`: true once this process can reap
+/// the child, which is a zombie by then. A child that exited while
+/// another process ptraces it is not reapable until the tracer lets it
+/// go, so this stays false until then: `wait_exit`, and the blocking
+/// reaps after it, depend on that (ADR-0090). An error also ends the
+/// wait; the reap then reports it.
 fn has_exited(pid: Pid) -> bool {
     use rustix::process::{WaitId, WaitIdOptions, waitid};
     !matches!(

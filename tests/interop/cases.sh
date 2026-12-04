@@ -62,6 +62,9 @@ forward_refused() {
 
 sleeps_running() { [ "$(pgrep -fx "sleep $1" | wc -l | tr -d ' ')" -eq "$2" ]; }
 
+# gone <pid>: the process has ended.
+gone() { ! kill -0 "$1" 2>/dev/null; }
+
 # ---------------------------------------------------------------------
 # Negotiation.
 
@@ -809,4 +812,34 @@ case_account_own_keyring() {
     esac
     n=0
     while kill -0 "$holder" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+}
+
+# ADR-0090: a session leader that exits while a process of its account,
+# in another session, ptraces it stays hidden from the launcher until the
+# tracer lets go. Meanwhile, another account's session starts, and the
+# hidden session stays open. Once the tracer is gone, the session ends
+# with the leader's exit status.
+case_account_traced_leader() {
+    account_mode || return 0
+    local program=/etc/quantumssh-interop/traced_exit.py client other tracer seized errno rc=0
+    install -m 0644 "$HERE/../privsep/traced_exit.py" "$program"
+    # shellcheck disable=SC2029 # the program's path expands here
+    acct_ssh alice qssh-alice@127.0.0.1 "exec python3 $program" >"$CASE_DIR/tracer" 2>/dev/null &
+    client=$!
+    wait_for 10 test -s "$CASE_DIR/tracer" || { kill "$client" 2>/dev/null; fail "the tracer never reported"; }
+    read -r tracer seized errno <"$CASE_DIR/tracer"
+    [ "$seized" = 0 ] || { kill "$client" "$tracer" 2>/dev/null; fail "ptrace(PTRACE_SEIZE) failed with errno $errno"; }
+    acct_ssh deploy qssh-deploy@127.0.0.1 true >/dev/null 2>&1 &
+    other=$!
+    wait_for 10 gone "$other" || {
+        kill "$other" "$client" "$tracer" 2>/dev/null
+        fail "a session did not start while a traced leader was unreaped"
+    }
+    wait "$other" || rc=$?
+    [ "$rc" -eq 0 ] || { kill "$client" "$tracer" 2>/dev/null; fail "the other account's session exited $rc"; }
+    ! gone "$client" || { kill "$tracer" 2>/dev/null; fail "the session ended while its leader was hidden"; }
+    kill -KILL "$tracer"
+    wait_for 10 gone "$client" || { kill "$client" 2>/dev/null; fail "the session did not end once the tracer was gone"; }
+    wait "$client" || rc=$?
+    [ "$rc" -eq 0 ] || fail "the session exited $rc, want the leader's 0"
 }
