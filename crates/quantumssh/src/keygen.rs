@@ -12,11 +12,12 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use quantumssh_core::account::directory_violation;
 use quantumssh_core::host_key::{GeneratedHostKey, RngError, generate_host_key};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use rustix::io::Errno;
 
-use crate::config::{ancestor_violation, mode_of, secret_mode_violation};
+use crate::config::{ConfigError, check_directories, mode_of, secret_mode_violation};
 
 /// Runs the subcommand: on success, prints the two paths with their modes
 /// and the fingerprint.
@@ -60,16 +61,16 @@ fn run(
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
     private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
 ) -> Result<String, String> {
-    let (parent, leaf) = split(path)?;
-    let parent = std::fs::canonicalize(&parent)
-        .map_err(|e| format!("{}: cannot resolve the directory: {e}", parent.display()))?;
+    let (given, leaf) = split(path)?;
+    let parent = std::fs::canonicalize(&given)
+        .map_err(|e| format!("{}: cannot resolve the directory: {e}", given.display()))?;
     let dir = rustix::fs::open(
         &parent,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(|e| format!("{}: cannot open the directory: {e}", parent.display()))?;
-    check_directory(&dir, &parent)?;
+    check_directory(&dir, &given, &parent)?;
 
     let mut public_leaf = leaf.clone();
     public_leaf.push(".pub");
@@ -114,29 +115,24 @@ fn split(path: &Path) -> Result<(PathBuf, OsString), String> {
     ))
 }
 
-/// ADR-0029's ancestor rule, on the directory the files go into (through
-/// its descriptor) and on every directory above it (ADR-0058 §3 step 3).
-/// A key the server would refuse to read is refused now.
-fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
-    let refused = |at: &Path, violation: String| {
-        format!(
-            "{}: {violation}; the server would refuse a key there (ADR-0029)",
-            at.display()
-        )
-    };
+/// ADR-0029's directory rule, as ADR-0092 §1 states it for the uid that
+/// runs `keygen`, on the directory the files go into (through its
+/// descriptor) and on every directory on the way to it, as `given` and
+/// as resolved (ADR-0058 §3 step 3, ADR-0092 §2). A key the server would
+/// refuse to read is refused now.
+fn check_directory(dir: &OwnedFd, given: &Path, canonical: &Path) -> Result<(), String> {
+    let refused =
+        |detail: String| format!("{detail}; the server would refuse a key there (ADR-0029)");
+    let euid = rustix::process::geteuid().as_raw();
     let st =
         rustix::fs::fstat(dir).map_err(|e| format!("{}: cannot stat: {e}", canonical.display()))?;
-    if let Some(violation) = ancestor_violation(mode_of(&st)) {
-        return Err(refused(canonical, violation));
+    if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, euid) {
+        return Err(refused(format!("{}: {violation}", canonical.display())));
     }
-    for ancestor in canonical.ancestors().skip(1) {
-        let st = rustix::fs::stat(ancestor)
-            .map_err(|e| format!("{}: cannot stat: {e}", ancestor.display()))?;
-        if let Some(violation) = ancestor_violation(mode_of(&st)) {
-            return Err(refused(ancestor, violation));
-        }
-    }
-    Ok(())
+    check_directories(given, canonical, euid).map_err(|e| match e {
+        ConfigError::InsecurePermissions(detail) => refused(detail),
+        other => other.detail().to_owned(),
+    })
 }
 
 /// Steps 4 to 9 of ADR-0058 §3, with ADR-0091's check of the private
@@ -307,7 +303,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("create test tree");
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).expect("chmod");
-        root
+        // Canonical: the walk also checks the path as given (ADR-0092).
+        std::fs::canonicalize(&root).expect("canonicalize")
     }
 
     #[test]

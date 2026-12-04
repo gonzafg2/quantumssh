@@ -103,23 +103,37 @@ pub fn check_root_file(path: &Path) -> Result<(), FileCheck> {
     }
     for dir in path.ancestors().skip(1) {
         let st = stat(dir)?;
-        if st.st_uid != 0 {
+        if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, 0) {
             return Err(FileCheck::Insecure(format!(
-                "{}: ancestor directory {} not owned by root (account mode)",
+                "{}: ancestor directory {} is {violation} (account mode)",
                 path.display(),
-                dir.display()
-            )));
-        }
-        if mode_of(&st) & WRITE_OTHERS != 0 {
-            return Err(FileCheck::Insecure(format!(
-                "{}: group/world-writable ancestor directory (mode {:04o}) at {}",
-                path.display(),
-                mode_of(&st) & 0o7777,
                 dir.display()
             )));
         }
     }
     Ok(())
+}
+
+/// The predicate every directory on a trusted file's path must pass:
+/// owned by root or by `uid`, and not group- or world-writable.
+///
+/// It is ADR-0029's, as ADR-0092 §1 states it after OpenSSH's
+/// `safe_path`. The owner of a directory can rename and replace its
+/// entries whatever their own owner and mode.
+///
+/// `uid` is the effective UID of the process that checks. Account mode's
+/// check passes 0, so only root may own the directories (RFC-0019 §8).
+/// Returns the predicate the directory fails, or `None` when it passes.
+#[must_use]
+pub fn directory_violation(mode: u32, owner: u32, uid: u32) -> Option<String> {
+    if owner != 0 && owner != uid {
+        return Some(if uid == 0 {
+            format!("owned by uid {owner}, not root")
+        } else {
+            format!("owned by uid {owner}, not root or uid {uid}")
+        });
+    }
+    (mode & WRITE_OTHERS != 0).then(|| format!("group/world-writable (mode {:04o})", mode & 0o7777))
 }
 
 fn stat(path: &Path) -> Result<rustix::fs::Stat, FileCheck> {
@@ -626,6 +640,26 @@ docker:x:999:alice\n";
         assert!(
             matches!(&err, FileCheck::Insecure(d) if d.ends_with("not owned by root (account mode)")),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn a_directory_passes_when_root_or_the_uid_owns_it_and_no_one_else_writes_it() {
+        assert_eq!(directory_violation(0o755, 0, 1000), None);
+        assert_eq!(directory_violation(0o700, 1000, 1000), None);
+        assert_eq!(
+            directory_violation(0o755, 1001, 1000).as_deref(),
+            Some("owned by uid 1001, not root or uid 1000")
+        );
+        assert_eq!(
+            directory_violation(0o775, 0, 1000).as_deref(),
+            Some("group/world-writable (mode 0775)")
+        );
+        assert!(directory_violation(0o757, 1000, 1000).is_some());
+        // Account mode passes uid 0: only root may own the directory.
+        assert_eq!(
+            directory_violation(0o755, 1000, 0).as_deref(),
+            Some("owned by uid 1000, not root")
         );
     }
 

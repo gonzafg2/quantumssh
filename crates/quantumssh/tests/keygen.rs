@@ -199,6 +199,40 @@ fn a_group_writable_ancestor_is_refused() {
     assert_refused(&output, &inner, &[], "group/world-writable");
 }
 
+/// ADR-0092 §1: a directory another user owns is refused, whatever its
+/// mode. Only root can give a directory to another user.
+#[test]
+fn an_ancestor_owned_by_another_user_is_refused() {
+    if !rustix::process::geteuid().is_root() {
+        return;
+    }
+    let dir = tree("owner");
+    let theirs = dir.join("theirs");
+    let inner = theirs.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    chmod(&theirs, 0o755);
+    chmod(&inner, 0o700);
+    std::os::unix::fs::chown(&theirs, Some(1000), None).unwrap();
+    let output = keygen(&["keygen", inner.join("hk").to_str().unwrap()]);
+    assert_refused(&output, &inner, &[], "owned by uid 1000");
+}
+
+/// ADR-0092 §2: the directory that holds a symlink to the parent is
+/// checked, though the directory it leads to is clean.
+#[test]
+fn a_parent_reached_through_a_world_writable_directory_is_refused() {
+    let dir = tree("symlink-held");
+    let open = dir.join("open");
+    let keys = dir.join("keys");
+    std::fs::create_dir(&open).unwrap();
+    std::fs::create_dir(&keys).unwrap();
+    chmod(&open, 0o777);
+    chmod(&keys, 0o700);
+    std::os::unix::fs::symlink(&keys, open.join("link")).unwrap();
+    let output = keygen(&["keygen", open.join("link/hk").to_str().unwrap()]);
+    assert_refused(&output, &keys, &[], "group/world-writable");
+}
+
 /// ADR-0058 §1: every shape but `keygen <PATH>` is a usage error, and
 /// `keygen` is never combined with server flags.
 #[test]

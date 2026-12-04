@@ -31,6 +31,8 @@
 #                        accounts and write under /etc (ADR-0068 §1).
 #                        Without it, or off Linux, or not as root, they
 #                        skip. Locally, run them through the gate image.
+#                        As root, it also moves the workdir to
+#                        /var/lib/quantumssh-interop (ADR-0092).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -46,14 +48,25 @@ HOST=tester@127.0.0.1
 # leave each run's throwaway keys in it.
 unset SSH_AUTH_SOCK SSH_AGENT_PID
 
-# The StrictModes walk (ADR-0029) checks every ancestor directory, so a
-# workdir under the world-writable /tmp would refuse to start; the
-# workdir lives under the repo's target/ instead (mktemp makes it 0700).
-mkdir -p target
-# Under umask 002 a fresh target/ would be group-writable and fail the
-# ancestor walk; mktemp already makes WORK itself 0700.
-chmod go-w target
-WORK="$(mktemp -d "$PWD/target/interop.XXXXXX")"
+# The StrictModes walk (ADR-0029, ADR-0092) checks every ancestor
+# directory: none may be group- or world-writable, and each must be
+# owned by root or by the user the server runs as. A workdir under the
+# world-writable /tmp would refuse to start; the workdir lives under the
+# repo's target/ instead (mktemp makes it 0700).
+if [ "$(id -u)" -eq 0 ] && [ "${INTEROP_ACCOUNT_MODE:-}" = 1 ]; then
+    # A disposable container that runs as root over a checkout another
+    # uid owns, as a GitHub container job does: the checkout's
+    # directories would fail the owner rule, so the workdir lives under
+    # a root-owned directory instead.
+    install -d -o root -g root -m 0700 /var/lib/quantumssh-interop
+    WORK="$(mktemp -d /var/lib/quantumssh-interop/interop.XXXXXX)"
+else
+    mkdir -p target
+    # Under umask 002 a fresh target/ would be group-writable and fail
+    # the ancestor walk; mktemp already makes WORK itself 0700.
+    chmod go-w target
+    WORK="$(mktemp -d "$PWD/target/interop.XXXXXX")"
+fi
 LOG="$WORK/server.log"
 SRV=0
 CASE=setup
