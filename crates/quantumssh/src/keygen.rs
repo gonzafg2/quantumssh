@@ -21,7 +21,7 @@ use crate::config::{ancestor_violation, mode_of, secret_mode_violation};
 /// Runs the subcommand: on success, prints the two paths with their modes
 /// and the fingerprint.
 pub fn main(path: &Path) -> ExitCode {
-    match run(path, generate_host_key) {
+    match run(path, generate_host_key, mode_and_owner) {
         Ok(report) => {
             print!("{report}");
             ExitCode::SUCCESS
@@ -46,12 +46,19 @@ struct Failure {
     key_written: bool,
 }
 
-/// Writes the pair at `path` with the key `generate` returns. Production
-/// passes [`generate_host_key`]; only this module's tests pass anything
-/// else (ADR-0058 §3).
+/// The private file's mode and owner, as `fstat` reports them.
+fn mode_and_owner(file: &File) -> Result<(u32, u32), Errno> {
+    rustix::fs::fstat(file).map(|st| (mode_of(&st) & 0o7777, st.st_uid))
+}
+
+/// Writes the pair at `path` with the key `generate` returns, after
+/// `private_stat` has read back the private file's mode and owner.
+/// Production passes [`generate_host_key`] and [`mode_and_owner`]; only
+/// this module's tests pass anything else (ADR-0058 §3, ADR-0091).
 fn run(
     path: &Path,
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
+    private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
 ) -> Result<String, String> {
     let (parent, leaf) = split(path)?;
     let parent = std::fs::canonicalize(&parent)
@@ -75,8 +82,15 @@ fn run(
         leaf: public_leaf,
     };
     let mut created = Vec::new();
-    write_pair(&dir, &private, &public, &mut created, generate)
-        .map_err(|failure| remove_created(&dir, &created, failure))
+    write_pair(
+        &dir,
+        &private,
+        &public,
+        &mut created,
+        generate,
+        private_stat,
+    )
+    .map_err(|failure| remove_created(&dir, &created, failure))
 }
 
 /// `<PATH>` as its parent directory and a leaf that must be a file name
@@ -134,13 +148,14 @@ fn write_pair<'a>(
     public: &'a Target,
     created: &mut Vec<&'a Target>,
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
+    private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
 ) -> Result<String, Failure> {
     let private_mode = Mode::RUSR | Mode::WUSR;
     let public_mode = private_mode | Mode::RGRP | Mode::ROTH;
-    // The private file is never wider than 0600, from the moment it
-    // exists: the mode is set in the open itself (RFC-0018 §3). A
-    // filesystem that does not keep modes is refused below, before any
-    // key byte is written (ADR-0091).
+    // The open itself asks for 0600 (RFC-0018 §3), so on a filesystem
+    // that keeps modes the private file is never wider than 0600 from the
+    // moment it exists. One that does not keep the mode or the owner is
+    // refused below, before any key byte is written (ADR-0091).
     let mut private_file = create(dir, private, private_mode, created)?;
     let mut public_file = create(dir, public, public_mode, created)?;
     // Undo whatever the umask removed: a umask of 077 would leave the
@@ -154,20 +169,24 @@ fn write_pair<'a>(
             key_written: false,
         })?;
     }
-    // A filesystem that cannot hold a file's mode, such as vfat, can
-    // accept the open and the fchmod and leave the file readable by
-    // others. The key is refused there, as the server would refuse it.
-    let private_mode_now = rustix::fs::fstat(&private_file)
-        .map(|st| mode_of(&st) & 0o7777)
-        .map_err(|e| Failure {
-            message: format!("{}: cannot stat: {e}", private.path.display()),
-            key_written: false,
-        })?;
-    if let Some(violation) = secret_mode_violation(private_mode_now) {
+    // A filesystem that does not keep modes or owners, such as vfat or an
+    // NFS export that squashes root, can accept the open and the fchmod
+    // and still leave the file readable by another user. Read the mode
+    // and the owner back, and refuse such a file before the key exists.
+    let (mode, owner) = private_stat(&private_file).map_err(|e| Failure {
+        message: format!("{}: cannot stat: {e}", private.path.display()),
+        key_written: false,
+    })?;
+    let euid = rustix::process::geteuid().as_raw();
+    let violation = secret_mode_violation(mode).or_else(|| {
+        (owner != euid).then(|| format!("owned by uid {owner}, not uid {euid}, which runs keygen"))
+    });
+    if let Some(violation) = violation {
         return Err(Failure {
             message: format!(
-                "{}: {violation} after keygen set 0600: the filesystem does not keep \
-                 file modes, and the server would refuse a key there; no key was written",
+                "{}: {violation}, read back after keygen set mode 0600: another user could \
+                 read a key there, and the filesystem may not keep file modes or owners, \
+                 as vfat does not; no key was written",
                 private.path.display()
             ),
             key_written: false,
@@ -309,10 +328,40 @@ mod tests {
     #[test]
     fn a_failing_rng_leaves_no_file() {
         let dir = tree("rng");
-        let err = run(&dir.join("hk"), || Err(RngError)).unwrap_err();
+        let err = run(&dir.join("hk"), || Err(RngError), mode_and_owner).unwrap_err();
         assert!(err.contains("no key was written"), "{err}");
         assert!(!err.contains("cannot remove"), "{err}");
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
         assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// ADR-0091: a private file another user could read, by its mode or
+    /// by its owner, is refused before the key is drawn, and both files
+    /// are removed.
+    #[test]
+    fn a_private_file_another_user_could_read_leaves_no_file() {
+        let euid = rustix::process::geteuid().as_raw();
+        for (name, mode, owner, expected) in [
+            (
+                "mode",
+                0o755,
+                euid,
+                "group/world-readable private key (mode 0755)",
+            ),
+            ("owner", 0o700, euid + 1, "owned by uid"),
+        ] {
+            let dir = tree(&format!("unkept-{name}"));
+            let err = run(
+                &dir.join("hk"),
+                || -> Result<GeneratedHostKey, RngError> { panic!("the key was drawn") },
+                |_| Ok((mode, owner)),
+            )
+            .unwrap_err();
+            assert!(err.contains(expected), "{err}");
+            assert!(err.contains("no key was written"), "{err}");
+            assert!(!err.contains("cannot remove"), "{err}");
+            let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+            assert!(left.is_empty(), "{left:?}");
+        }
     }
 }

@@ -41,15 +41,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file.
 
 - `quantumssh keygen` (0.2.0 to 0.4.0) could leave a new private host
-  key readable by other local users on a filesystem that does not keep
-  file modes, such as vfat
+  key readable by another local user on a filesystem that does not keep
+  file modes or owners, such as vfat
   ([GHSA-wwrr-q5pc-9pg6](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-wwrr-q5pc-9pg6),
-  [ADR-0091](docs/adr/0091-refuse-a-private-host-key-file-whose-mode-the-filesystem-does-not-keep.md)).
+  [ADR-0091](docs/adr/0091-keygen-refuses-a-private-file-another-user-could-read.md)).
   It set mode `0600` and printed the mode the filesystem reported,
   `0755` on vfat mounted with `umask=022`, but did not refuse it. The
-  server refused to start with that key, but the key was already on
-  disk. `keygen` now checks the private file's mode before it draws the
-  key, refuses a mode the server would refuse, and leaves no file.
+  server refuses a group- or world-readable key at start, but by then
+  the key was on disk. `keygen` now reads the private file's mode and
+  owner back before it draws the key. It refuses a file another user
+  could read, by a group or other read or write bit or by an owner
+  other than the user who runs it, and leaves no file.
 
 ## [0.4.0] - 2026-12-03
 
