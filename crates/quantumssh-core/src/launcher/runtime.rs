@@ -46,8 +46,9 @@ const DEFAULT_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin";
 const HANGUP_GRACE: Duration = Duration::from_secs(1);
 
 /// How long the shutdown waits for the killed leaders to become reapable
-/// (ADR-0090). `SIGKILL` makes a leader that nothing traces reapable at
-/// once; a traced one stays hidden for as long as its tracer lives.
+/// (ADR-0090). `SIGKILL` makes most leaders reapable at once. A traced
+/// one stays hidden for as long as its tracer lives, and one in an
+/// uninterruptible sleep dies only once it leaves it.
 const END_REAP: Duration = Duration::from_secs(1);
 
 /// What the launcher tells the service manager (ADR-0066 §3, §4).
@@ -372,9 +373,9 @@ impl Launcher {
     }
 
     /// ADR-0064 §5: every session ends at once, and is reaped. A leader
-    /// that another process ptraces stays hidden from the launcher until
-    /// its tracer lets go, so the reaps share a deadline, and a leader not
-    /// reapable by then is left to init (ADR-0090).
+    /// can stay unreapable after the kill, hidden by a tracer or still in
+    /// an uninterruptible sleep, so the reaps share a deadline, and a
+    /// leader not reapable by then is left to init (ADR-0090).
     async fn end_all(&mut self) {
         for session in self.sessions.values() {
             kill_group(session.pid);

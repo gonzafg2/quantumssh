@@ -76,11 +76,14 @@ changes as follows:
 - **The launcher kills every session first.** It then waits for each
   leader to become reapable, until one shared deadline 1 s after the
   kills.
-- **`SIGKILL` makes an untraced leader reapable at once.** So the
-  deadline matters only for a leader that a tracer hides.
-- **A leader still hidden at the deadline is left unreaped.** When the
+- **`SIGKILL` makes most leaders reapable at once.** Two kinds take
+  longer:
+  - a leader that a tracer hides, until the tracer lets go;
+  - a leader in an uninterruptible sleep, as on a stuck NFS or FUSE
+    mount, which dies only once it leaves that sleep.
+- **A leader not reapable at the deadline is left unreaped.** When the
   launcher exits, init or the nearest subreaper inherits it and reaps
-  it once the tracer lets go.
+  it once it can.
 - **Under the account-mode unit**
   ([ADR-0067](0067-account-mode-systemd-unit.md)), the service
   manager's stop then kills what is left of the unit's cgroup, the
@@ -120,8 +123,10 @@ changes as follows:
 
 - **A launcher stop can take up to 1 s longer** when a leader is
   hidden at shutdown.
-- **A leader hidden at shutdown is not reaped by the launcher.**
-  ADR-0064 §5's "it reaps each one" no longer holds for it.
+- **A leader not reapable at shutdown is not reaped by the launcher**,
+  whether a tracer hides it or it is still dying. ADR-0064 §5's "it
+  reaps each one" no longer holds for it. Before, the launcher waited
+  for such a leader for as long as it took.
 - **The unit test needs `python3` and a host that allows the seize.**
   It fails, with the `errno`, on a host whose `ptrace_scope` is 2 or 3.
 

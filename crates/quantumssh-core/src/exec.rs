@@ -1185,13 +1185,15 @@ mod tests {
             .expect("the tracer's line");
         let fields: Vec<i32> = line
             .split_whitespace()
-            .map(|f| f.parse().unwrap())
+            .filter_map(|f| f.parse().ok())
             .collect();
-        let tracer = Tracer(Pid::from_raw(fields[0]).unwrap());
+        let [tracer, seized, errno] = fields[..] else {
+            panic!("the tracer did not report its PID, the seize's result and errno: {line:?}");
+        };
+        let tracer = Tracer(Pid::from_raw(tracer).unwrap());
         assert_eq!(
-            fields[1], 0,
-            "ptrace(PTRACE_SEIZE) failed with errno {}: this host forbids the case under test",
-            fields[2]
+            seized, 0,
+            "ptrace(PTRACE_SEIZE) failed with errno {errno}: this host forbids the case under test"
         );
 
         // The child is dead, so its pidfd is readable, but it stays

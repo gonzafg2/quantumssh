@@ -838,7 +838,7 @@ case_account_traced_leader() {
     wait "$other" || rc=$?
     [ "$rc" -eq 0 ] || { kill "$client" "$tracer" 2>/dev/null; fail "the other account's session exited $rc"; }
     ! gone "$client" || { kill "$tracer" 2>/dev/null; fail "the session ended while its leader was hidden"; }
-    kill -KILL "$tracer"
+    kill -KILL "$tracer" 2>/dev/null || { kill "$client" 2>/dev/null; fail "the tracer died while the leader was hidden"; }
     wait_for 10 gone "$client" || { kill "$client" 2>/dev/null; fail "the session did not end once the tracer was gone"; }
     wait "$client" || rc=$?
     [ "$rc" -eq 0 ] || fail "the session exited $rc, want the leader's 0"

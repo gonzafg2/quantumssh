@@ -21,6 +21,10 @@ go_r, go_w = os.pipe()
 done_r, done_w = os.pipe()
 tracer = os.fork()
 if tracer == 0:
+    # Only the other process holds the ends it writes, so its death
+    # reads as an end of file here, never as a wait without end.
+    os.close(go_w)
+    os.close(done_r)
     os.read(go_r, 1)
     os.setsid()
     rc = libc.ptrace(PTRACE_SEIZE, leader, None, None)
@@ -31,6 +35,8 @@ if tracer == 0:
         os.dup2(null, fd)
     time.sleep(600)
 else:
+    os.close(go_r)
+    os.close(done_w)
     libc.prctl(PR_SET_PTRACER, tracer, 0, 0, 0)
     os.write(go_w, b"x")
     os.read(done_r, 1)

@@ -90,6 +90,7 @@ done
 #    account_traced_leader checks what a client sees meanwhile.
 "${SSH[@]}" qssh-alice@127.0.0.1 "exec python3 /src/tests/privsep/traced_exit.py" \
     >"$work/tracer" 2>/dev/null &
+traced=$!
 for _ in $(seq 1 100); do
     [ -s "$work/tracer" ] && break
     sleep 0.1
@@ -120,4 +121,5 @@ done
 ! pgrep -u quantumssh >/dev/null || fail "processes of quantumssh left"
 
 wait "$client" 2>/dev/null || true
+wait "$traced" 2>/dev/null || true
 echo "ACCOUNT MODE OK: launcher root, server unprivileged, a traced leader, and the stop"
