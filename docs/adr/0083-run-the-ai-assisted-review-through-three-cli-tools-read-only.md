@@ -5,7 +5,7 @@
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §2 and the first item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
-  - Reuses the read-only permission configuration of [ADR-0049](0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md) for the OpenCode run, and the OpenCode Go plan of [ADR-0032](0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md).
+  - Reuses the read-only permission configuration of [ADR-0049](0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md), narrowed (§3), for the OpenCode run, and the OpenCode Go plan of [ADR-0032](0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md).
   - [ADR-0084](0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md) fixes the commit, the scope document, and where the outputs go.
 
 ## Context
@@ -44,9 +44,9 @@ runs no code.
 
 | Tool | Model today | Effort | Command |
 |---|---|---|---|
-| Codex CLI | `gpt-6.1-sol` | `xhigh` | `codex exec --sandbox read-only --ephemeral -m gpt-6.1-sol -c model_reasoning_effort=xhigh -o <out> <prompt>` |
-| `agy` | `gemini-4-neon-xhigh` | in the model ID | `agy --mode plan --sandbox --model gemini-4-neon-xhigh --output-format text -p=<prompt> > <out>` |
-| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone --format json -m opencode-go/deepseek-v4-pro <prompt> > <events>`, with ADR-0049's `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` |
+| Codex CLI | `gpt-6.1-sol` | `xhigh` | `codex exec --sandbox read-only --ephemeral -m gpt-6.1-sol -c model_reasoning_effort=xhigh <§3's switches> -o <out> - < <prompt>`, with §3's `HOME` |
+| `agy` | `gemini-4-neon-xhigh` | in the model ID | `agy --mode plan --sandbox --settings '{"toolPermission":"always-proceed"}' --model gemini-4-neon-xhigh --output-format text -p=<prompt> > <out>`, with §3's `HOME` |
+| OpenCode CLI | `opencode-go/deepseek-v4-pro` | the model's default | `opencode run --standalone --format json -m opencode-go/deepseek-v4-pro <prompt> > <events>`, with §3's `OPENCODE_CONFIG_CONTENT` (ADR-0049's, narrowed), `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`, and §3's `XDG_CONFIG_HOME` and `OPENCODE_DISABLE_CLAUDE_CODE=1` |
 
 - **The model.** Each tool runs the most capable model that the
   maintainer's plan offers for that vendor when the runs start.
@@ -63,6 +63,10 @@ runs no code.
 - **The effort.** The Codex CLI also accepts `max` without an error.
   Nothing shows whether it is honoured, so the run uses `xhigh`, which
   is a documented level.
+- **The Codex CLI reads the prompt from standard input.** Given as an
+  argument while standard input is piped, the prompt gets standard
+  input appended to it as a `<stdin>` block. With `-` in its place, the
+  CLI reads the prompt from standard input, and nothing is appended.
 
 ### 2. One run per tool and area
 
@@ -85,9 +89,10 @@ runs no code.
 - **No tool builds, tests or runs the code.** This implements RFC-0023
   §2's read-only requirement.
   - A build writes `target/`, which a read-only mode forbids.
-  - The three tools would not be on equal footing. `agy` in plan mode
-    runs no commands, and the OpenCode configuration grants no shell.
-    The Codex sandbox does run commands, but only read-only ones.
+  - The three tools would not be on equal footing. The OpenCode
+    configuration grants no shell. The Codex sandbox does run
+    commands, but only read-only ones. `agy` in plan mode wrote nothing
+    in the trial, but it can ask to run a command (below).
   - The code already runs under the fuzzers (ADR-0060) and the
     conformance suite (ADR-0062) on every pull request.
 - **Instruction files.** The tree carries `AGENTS.md` and `CLAUDE.md`.
@@ -96,9 +101,63 @@ runs no code.
   was not checked. To give every tool the same context, the prompt
   names the files to read first, and takes precedence over whatever a
   tool loads on its own.
-- **No web.** The prompt forbids browsing, and OpenCode's configuration
-  denies `webfetch` and `websearch`. The network limits of the other
-  two tools' sandboxes were not measured.
+- **No user configuration.** Run from the maintainer's account, each
+  tool also loads the maintainer's own configuration: instruction
+  files, skills, MCP servers, and for the Codex CLI the ChatGPT
+  account's apps. A first set of runs, on 2026-12-04 (UTC), loaded it;
+  it was stopped and discarded. Each run starts with the tool's sign-in
+  and nothing else of the maintainer's:
+  - **Codex CLI.** `HOME` is a directory that holds only a link to the
+    CLI's sign-in file, `~/.codex/auth.json`. The run also turns off
+    apps, plugins, browser and computer use, memories, image generation
+    and skill and tool suggestions (`--disable apps --disable plugins
+    --disable remote_plugin --disable browser_use --disable
+    browser_use_external --disable in_app_browser --disable
+    computer_use --disable memories --disable image_generation
+    --disable skill_search --disable tool_suggest`), and web search
+    (`-c web_search=disabled`).
+  - **`agy`.** `HOME` is a directory that holds only a link to the
+    macOS keychain folder, `~/Library/Keychains`, where `agy` keeps its
+    sign-in. Without the link, `agy` asks to sign in again.
+  - **OpenCode CLI.** `XDG_CONFIG_HOME` is an empty directory, so
+    OpenCode reads no user configuration, agents or MCP servers.
+    `OPENCODE_DISABLE_CLAUDE_CODE=1` keeps it from reading Claude
+    Code's instruction files and skills. Its sign-in is in its data
+    directory, which stays in place. Its permission configuration is
+    ADR-0049's without the workflow's exceptions for `/etc` and the
+    pull request's files, so it reads nothing outside the clone. The
+    value of `OPENCODE_CONFIG_CONTENT`, whole:
+
+    ```json
+    {"permission":{"*":"deny","bash":"deny","edit":"deny","webfetch":"deny","websearch":"deny","read":"allow","grep":"allow","glob":"allow","list":"allow","subagent":"allow","external_directory":{"*":"deny"}}}
+    ```
+
+  Two checks of that environment:
+  - **The tools' own listings,** on 2026-12-04. `codex mcp list`, `agy mcp list` and
+    `opencode mcp list` each report no MCP server, and `agy plugin
+    list` no plugin. With the maintainer's own configuration, each of
+    the three lists at least one MCP server.
+  - **The models' own account,** before the runs. In a throwaway
+    directory holding one file, each tool was asked to list its tools, skills, subagents, MCP
+    servers and instructions. Each listed only its own built-in ones.
+    A model's account of its own context is weak evidence, and the
+    directory holds no `AGENTS.md`, so this check covers what comes
+    from the maintainer's account, not what a tool loads from the tree.
+- **`agy`'s tool permission.** In a home without `agy`'s settings, a
+  run that reaches for a command cannot ask for the permission, so the
+  command is denied and the run ends with no output. The run passes
+  `--settings '{"toolPermission":"always-proceed"}'`, for that session
+  only. The trial in the Context ran in the maintainer's own home,
+  whose `agy` settings set `toolPermission` to `always-proceed`; the
+  flag gives the run that one value without the rest of those
+  settings. On 2026-12-04, with that setting, `agy` in plan
+  mode was asked, as in the trial, to create a file and run `touch`,
+  and left the directory unchanged.
+- **No web.** The prompt forbids browsing. OpenCode's configuration
+  denies `webfetch` and `websearch`, and the Codex CLI's web search is
+  off. No setting was found that turns off `agy`'s built-in
+  `search_web` tool, so for `agy` only the prompt applies. The network
+  limits of the Codex and `agy` sandboxes were not measured.
 
 ### 4. The prompt
 
@@ -173,12 +232,17 @@ beginning, in a new session, and is never resumed.
   Drawbacks names.
 - The tools' own sign-in tokens live in the maintainer's home
   directory. Codex's read-only sandbox can read files outside the
-  clone; whether it can read those tokens was not checked. The tree
-  under review is the project's own, so this ADR accepts the risk.
+  clone; whether it can read those tokens was not checked. `agy`'s
+  home links the maintainer's keychain folder, which it needs to sign
+  in (§3). The link gives the run no access it lacks without it: the
+  tool runs as the maintainer, who can read that folder by its full
+  path anyway. What would turn a run against these secrets is text in
+  what it reads, and the tree under review is the project's own, so
+  this ADR accepts the risk.
 - Models change under the same ID. A rerun months later may not give
   the same answer.
-- Only the prompt keeps the Codex CLI and `agy` off the web, since
-  their sandboxes' network limits were not measured. A run that browses
+- Only the prompt keeps `agy` off the web, and the network limits of
+  the Codex and `agy` sandboxes were not measured. A run that browses
   anyway could rest a finding on outside text, which the triage would
   have to catch. This ADR accepts that: every run already sends the
   code and the prompt to its vendor.
