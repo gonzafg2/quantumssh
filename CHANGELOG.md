@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A session's account could stall the account-mode launcher, or keep a
+  server thread spinning, by tracing its own session leader
+  ([GHSA-8g6w-4fj5-qj6j](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-8g6w-4fj5-qj6j),
+  [ADR-0090](docs/adr/0090-wait-for-a-session-leader-until-it-can-be-reaped.md)).
+  A leader that exits while another process ptraces it can be reaped
+  only once the tracer lets it go, and the wait for a session's exit
+  ended at the exit itself.
+  - In account mode (0.3.0 to 0.4.0), the launcher then blocked in its
+    reap. No session started for any account, and the launcher ignored
+    `SIGTERM` and the server's exit, until the tracer let go.
+  - In service-account mode (0.1.0 to 0.4.0), the session's reap task
+    spun on one core for as long as the tracer lived.
+
+  The wait now ends once the leader can be reaped. At shutdown, the
+  launcher waits at most 1 s for its killed leaders, and leaves a leader
+  still hidden then to init. `kernel.yama.ptrace_scope` 2 or 3 prevents
+  the case on older releases.
+
 ## [0.4.0] - 2026-12-03
 
 Reproducible Linux tarballs. Anyone can rebuild the two Linux tarballs

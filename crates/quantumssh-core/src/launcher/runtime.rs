@@ -45,6 +45,11 @@ const DEFAULT_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin";
 /// ADR-0038 §7's hang-up grace before the group kill.
 const HANGUP_GRACE: Duration = Duration::from_secs(1);
 
+/// How long the shutdown waits for the killed leaders to become reapable
+/// (ADR-0090). `SIGKILL` makes a leader that nothing traces reapable at
+/// once; a traced one stays hidden for as long as its tracer lives.
+const END_REAP: Duration = Duration::from_secs(1);
+
 /// What the launcher tells the service manager (ADR-0066 §3, §4).
 #[derive(Debug, Clone, Copy)]
 pub enum Notice {
@@ -187,7 +192,7 @@ async fn serve(options: Options) -> i32 {
         }
     }
     let status = server.wait();
-    launcher.end_all();
+    launcher.end_all().await;
     match status {
         Ok(status) if status.success() && launcher.ready => 0,
         _ => 1,
@@ -366,11 +371,20 @@ impl Launcher {
         }
     }
 
-    /// ADR-0064 §5: every session ends at once, and is reaped.
-    fn end_all(&mut self) {
-        for (_, mut session) in self.sessions.drain() {
+    /// ADR-0064 §5: every session ends at once, and is reaped. A leader
+    /// that another process ptraces stays hidden from the launcher until
+    /// its tracer lets go, so the reaps share a deadline, and a leader not
+    /// reapable by then is left to init (ADR-0090).
+    async fn end_all(&mut self) {
+        for session in self.sessions.values() {
             kill_group(session.pid);
-            let _ = session.leader.wait();
+        }
+        let deadline = tokio::time::Instant::now() + END_REAP;
+        for (_, mut session) in self.sessions.drain() {
+            if matches!(session.leader.try_wait(), Ok(None)) {
+                let _ = tokio::time::timeout_at(deadline, wait_exit(session.pid)).await;
+                let _ = session.leader.try_wait();
+            }
         }
     }
 }
