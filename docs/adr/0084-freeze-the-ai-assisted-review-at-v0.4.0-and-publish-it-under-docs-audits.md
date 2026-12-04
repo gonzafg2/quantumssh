@@ -1,6 +1,6 @@
 # ADR 0084: Freeze the AI-assisted review at `v0.4.0`, and publish its scope, prompt, runs and report under `docs/audits/`
 
-- **Status:** Proposed
+- **Status:** Proposed; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals to what §5 publishes with the runs and the report
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
@@ -27,10 +27,8 @@ changed only in documentation (#335).
 ## Decision
 
 We will review the commit of `v0.4.0`. The scope and the prompt are
-published before the runs. A Claude model proposes a verdict for each
-finding, and the maintainer decides it. The raw runs, the proposals and
-the report are published together, once every finding that holds is
-fixed and disclosed.
+published before the runs. The raw runs and the report are published
+together, once every finding that holds is fixed and disclosed.
 
 ### 1. The frozen commit
 
@@ -118,36 +116,8 @@ per-connection limits that §2.8 claims.
   - its fix is released, with the advisory;
   - its own embargo ends, and the advisory is published without a fix.
 
-  The runs, the proposals of §6 and the report are then published
-  together, in one pull request. Nothing in the raw runs or the
-  proposals is edited.
-
-### 6. Verdicts proposed by a Claude model
-
-The maintainer has a Claude model propose a verdict for each finding
-before deciding it.
-- **What it proposes.** For each finding, with duplicates across runs
-  grouped:
-  - a verdict: holds, does not hold, residual, or needs reproduction;
-  - a severity from §3;
-  - the code that decides it, quoted from `v0.4.0`;
-  - a step that would confirm it.
-- **How it runs.** A Claude Code workflow on `claude-fable-5-2`,
-  reading an extracted copy of `v0.4.0` and the eighteen outputs, with
-  no build, test or network access. Three agents take two areas each.
-  A fourth tries to break every proposed dismissal, and turns a
-  dismissal it can break into "needs reproduction".
-- **Why it needs a guard.** RFC-0023 kept Claude out of the runs
-  because the code is written with Claude Code. The same model,
-  proposing verdicts on that code, may lean toward dismissing findings.
-  So:
-  - a proposed dismissal quotes the lines that make the claim false;
-  - the fourth agent re-checks every dismissal;
-  - the maintainer decides every finding against the quoted code.
-- **Disclosure.** The report says, right after its opening statement,
-  that a Claude model proposed the verdicts, and names it. The
-  proposals are published with the raw runs, unedited, so a reader can
-  see where the maintainer's verdict differs from them.
+  The runs and the report are then published together, in one pull
+  request. Nothing in the raw runs is edited.
 
 ## Consequences
 
@@ -166,9 +136,6 @@ before deciding it.
   the day its draft advisory is opened.
 - The raw runs will be long, and include every finding that does not
   hold.
-- The verdicts start from proposals by the model the code was written
-  with. §6's guards narrow that bias; they do not remove it, and the
-  published proposals let a reader check it.
 - Code merged after `v0.4.0` is not reviewed in stage 1. Today that is
   documentation only.
 
