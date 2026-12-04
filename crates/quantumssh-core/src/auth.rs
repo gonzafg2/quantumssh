@@ -265,10 +265,10 @@ impl AccountKeys {
             }
         }
         for key in &keys.keys {
-            self.owners
-                .entry(key.blob.clone())
-                .or_default()
-                .push(name.clone());
+            let names = self.owners.entry(key.blob.clone()).or_default();
+            if !names.contains(&name) {
+                names.push(name.clone());
+            }
         }
         self.by_name.insert(name, keys);
     }
@@ -285,13 +285,15 @@ impl AccountKeys {
 /// account's file, and a certificate must name the account among its
 /// principals.
 ///
-/// An unlisted name does the same work as a listed one, so its reply and
-/// its timing do not tell it apart from a listed name whose credential
-/// fails (RFC-0019 §3):
+/// An unlisted name does the same work as a listed one whose credential
+/// fails, so its reply and its timing do not tell the two apart
+/// (RFC-0019 §3):
 /// - a bare key is looked up by its blob among every listed account's
-///   keys, and the name only among the accounts that list that key. No
-///   step depends on whether the name is listed, or on how many keys its
-///   file holds;
+///   keys, and the name only among the accounts that list that key. The
+///   refusal of a key the name does not list reads no account's file, so
+///   it depends neither on whether the name is listed nor on how many
+///   keys its file holds. Only a key the name lists goes on to that
+///   file;
 /// - a certificate is verified all the same, and then fails as a wrong
 ///   key does.
 pub(crate) fn resolve_account(
@@ -1452,6 +1454,59 @@ mod tests {
         assert!(!resolves(&accounts, "alice", 4));
     }
 
+    /// The defect this index fixes: refusing a key in no file scanned the
+    /// listed name's file key by key, so it took longer for a listed name
+    /// the more keys its file held. With 100,000 keys, the old scan made
+    /// the refusals for `alice` thousands of times slower than those for
+    /// an unlisted name: 384 ms against 9 µs in release, 1.4 s against
+    /// 165 µs in debug. The bound leaves room for scheduling noise.
+    #[test]
+    fn refusing_an_unlisted_key_does_not_scan_the_name_s_file() {
+        const KEYS: usize = 100_000;
+        const ROUNDS: u32 = 1_000;
+        let verifying_key = SigningKey::from_bytes(&[7; 32]).verifying_key();
+        let template = blob_of(7);
+        let keys = (0..KEYS)
+            .map(|i| {
+                // Distinct blobs that differ from the probe only in their
+                // last bytes, as real keys of one algorithm do.
+                let mut blob = template.clone();
+                let tail = blob.len() - 8;
+                blob[tail..].copy_from_slice(&(i as u64).to_be_bytes());
+                AuthorizedKey {
+                    blob,
+                    fingerprint: String::new(),
+                    verifying_key,
+                }
+            })
+            .collect();
+        let mut accounts = AccountKeys::default();
+        accounts.insert("alice".into(), AuthorizedKeys { keys });
+        let probe = blob_of(9);
+        let time = |user: &str| {
+            let start = std::time::Instant::now();
+            for _ in 0..ROUNDS {
+                assert!(
+                    resolve_account(
+                        KEY_ALGORITHM,
+                        std::hint::black_box(&probe),
+                        user,
+                        &accounts,
+                        None
+                    )
+                    .is_none()
+                );
+            }
+            start.elapsed()
+        };
+        let listed = time("alice");
+        let unlisted = time("mallory");
+        assert!(
+            listed < unlisted * 10 + std::time::Duration::from_millis(50),
+            "refusals for a listed name took {listed:?}, for an unlisted one {unlisted:?}"
+        );
+    }
+
     #[test]
     fn listing_a_name_again_replaces_its_keys() {
         let mut accounts = AccountKeys::default();
@@ -1465,5 +1520,12 @@ mod tests {
         assert!(resolves(&accounts, "bob", 2));
         assert!(!accounts.owners.contains_key(&blob_of(1)));
         assert_eq!(accounts.owners[&blob_of(2)], ["bob"]);
+    }
+
+    #[test]
+    fn a_key_listed_twice_in_one_file_names_its_account_once() {
+        let mut accounts = AccountKeys::default();
+        accounts.insert("alice".into(), account_keys(&[1, 1]));
+        assert_eq!(accounts.owners[&blob_of(1)], ["alice"]);
     }
 }

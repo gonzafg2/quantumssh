@@ -35,8 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name's was empty, so the difference grew with the number of keys in
   the file. Over loopback it was about 2 µs at 1,000 keys and 20 µs at
   10,000. A bare key is now looked up by its blob among every listed
-  account's keys, and the name only among the accounts that list it, so
-  no step depends on whether the name is listed or on the size of its
+  account's keys, and the name only among the accounts that list it. The
+  refusal of a key the name does not list reads no account's file, so it
+  depends neither on whether the name is listed nor on the size of its
   file.
 
 ## [0.4.0] - 2026-12-03
