@@ -380,6 +380,17 @@ pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, C
     })?;
     let process_uid = rustix::process::geteuid().as_raw();
     let st = stat_or_unavailable(&canon)?;
+    // A secret is read into a buffer sized from its length, so that the
+    // read frees no unerased copy; only a regular file's length says how
+    // much there is to read (ADR-0093).
+    if class == TrustedClass::Secret
+        && rustix::fs::FileType::from_raw_mode(st.st_mode) != rustix::fs::FileType::RegularFile
+    {
+        return Err(ConfigError::InsecurePermissions(format!(
+            "{}: not a regular file",
+            canon.display()
+        )));
+    }
     if let Some(violation) = file_violation(mode_of(&st), st.st_uid, process_uid, class) {
         return Err(ConfigError::InsecurePermissions(format!(
             "{}: {violation}",
@@ -898,6 +909,23 @@ accept_burst = 5
         let err = check_trusted_file(&link, TrustedClass::Input).unwrap_err();
         assert!(matches!(err, ConfigError::InsecurePermissions(_)), "{err}");
         assert!(err.to_string().contains("dirty"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn e2e_non_regular_secret_is_insecure_permissions() {
+        let root = tree("fifo");
+        let fifo = root.join("hostkey");
+        let made = std::process::Command::new("mkfifo")
+            .arg("-m")
+            .arg("0600")
+            .arg(&fifo)
+            .status()
+            .expect("run mkfifo");
+        assert!(made.success(), "mkfifo failed");
+        let err = check_trusted_file(&fifo, TrustedClass::Secret).unwrap_err();
+        assert!(matches!(err, ConfigError::InsecurePermissions(_)), "{err}");
+        assert!(err.to_string().contains("not a regular file"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

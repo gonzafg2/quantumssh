@@ -141,8 +141,9 @@ get in their way.
 The server refuses to start when a trusted file is writable by anyone
 but its owner, or when any directory above it is
 ([ADR-0029](adr/0029-phase-2-config-file-v1-schema-parser-strictmodes.md),
-StrictModes). The host key is also a secret: it must not be readable by
-group or others, and its owner must be root or the account.
+StrictModes). The host key is also a secret: it must be a regular file,
+not readable by group or others, and its owner must be root or the
+account.
 
 | Path | Owner | Mode | Why |
 |---|---|---|---|

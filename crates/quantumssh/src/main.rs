@@ -4,7 +4,7 @@
 //! and hand off to `quantumssh_core`, telling systemd when the server
 //! is ready and when it starts stopping (ADR-0043).
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Read};
 use std::net::SocketAddr;
 use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
@@ -430,11 +430,8 @@ fn load_host_key(path: &str, config_file: &str) -> Option<Arc<HostKey>> {
             return None;
         }
     };
-    // Zeroizing: the PEM holds the private seed; erase the buffer on
-    // drop instead of leaving it readable for the process lifetime
-    // (threat model §4.3).
-    let pem = match std::fs::read_to_string(&canon) {
-        Ok(pem) => Zeroizing::new(pem),
+    let pem = match read_host_key(&canon) {
+        Ok(pem) => pem,
         Err(e) => {
             config_error(
                 "file_unavailable",
@@ -455,6 +452,29 @@ fn load_host_key(path: &str, config_file: &str) -> Option<Arc<HostKey>> {
             None
         }
     }
+}
+
+/// Reads the host key, which holds the private seed, into one buffer that
+/// is erased on drop and that the read never grows, since growing it would
+/// free an unerased copy (threat model §4.3, ADR-0093). The buffer is sized
+/// from the open file's length, plus one byte to see the file grow.
+fn read_host_key(path: &Path) -> std::io::Result<Zeroizing<String>> {
+    let mut file = std::fs::File::open(path)?;
+    let len = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    let mut buf = Zeroizing::new(vec![0u8; len + 1]);
+    file.read_exact(&mut buf[..len])?;
+    if file.read(&mut buf[len..])? != 0 {
+        return Err(std::io::Error::other("the file grew while it was read"));
+    }
+    buf.truncate(len);
+    // The bytes move into the String without a copy, or are erased if
+    // they are not UTF-8.
+    String::from_utf8(std::mem::take(&mut *buf))
+        .map(Zeroizing::new)
+        .map_err(|e| {
+            drop(Zeroizing::new(e.into_bytes()));
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "not valid UTF-8")
+        })
 }
 
 /// `StrictModes`, then read once at startup (ADR-0022): `authorized_keys`
