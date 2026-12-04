@@ -994,8 +994,8 @@ fn exit_of_remote(exit: Exit) -> ChildExit {
 ///
 /// An error if the scope has no launcher, the launcher refused the start
 /// or its descriptors did not arrive, or a descriptor cannot be
-/// registered. The channel answers as for a child that cannot be spawned
-/// (ADR-0064 §2).
+/// registered, in which case the session it started is ended. The channel
+/// answers as for a child that cannot be spawned (ADR-0064 §2).
 pub(crate) async fn spawn_remote(
     account: &str,
     session: launcher::Session<'_>,
@@ -1016,9 +1016,6 @@ pub(crate) async fn spawn_remote(
         exited,
         mut guard,
     } = started;
-    // The scope's guard ends it from here on.
-    lock(&scope.remote).push(id);
-    guard.disarm();
     let (out_tx, out_rx) = mpsc::channel::<ChildChunk>(OUT_QUEUE);
     let (consumed_tx, consumed_rx) = mpsc::unbounded_channel::<u32>();
     let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(STDIN_QUEUE);
@@ -1057,11 +1054,12 @@ pub(crate) async fn spawn_remote(
             drop(failed_tx);
             (pumps, Some(stdin_pump), None, None)
         }
-        _ => {
-            client.end(id);
-            return Err(io::Error::other("unexpected descriptors"));
-        }
+        _ => return Err(io::Error::other("unexpected descriptors")),
     };
+    // Until here every error return dropped the guard armed, which ends
+    // the session. The scope's guard ends it from here on.
+    lock(&scope.remote).push(id);
+    guard.disarm();
     let remote = Arc::clone(&scope.remote);
     scope.spawn(async move {
         let exit = reap_remote(&client, id, kill_rx, failed_rx, exited).await;
@@ -1318,6 +1316,85 @@ mod tests {
             "the scope's guard must kill the child without awaiting"
         );
         drop(io);
+    }
+
+    /// ADR-0064 §4: a session the launcher started is ended on every error
+    /// return of `spawn_remote`, not only when the connection's scope
+    /// drops. A stub launcher on a socket pair answers `start` with three
+    /// descriptors that are not pipes, which the server cannot take.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_started_session_whose_descriptors_fail_is_ended() {
+        use std::io::IoSlice;
+        use std::os::fd::AsFd;
+
+        use rustix::net::sockopt::{Timeout, set_socket_timeout};
+        use rustix::net::{
+            AddressFamily, RecvFlags, SendAncillaryBuffer, SendAncillaryMessage, SendFlags,
+            SocketFlags, SocketType,
+        };
+
+        let (ours, theirs) = rustix::net::socketpair(
+            AddressFamily::UNIX,
+            SocketType::SEQPACKET,
+            SocketFlags::CLOEXEC,
+            None,
+        )
+        .expect("socketpair");
+        // The stub waits this long for each record, so a missing `end`
+        // fails the test instead of hanging it.
+        set_socket_timeout(&theirs, Timeout::Recv, Some(Duration::from_secs(5)))
+            .expect("receive timeout");
+        let (client, _fault) = Client::spawn(ours).expect("spawn");
+        let scope = ChildScope::new(None, Some(client));
+        let stub = std::thread::spawn(move || {
+            let mut buf = [0u8; 256];
+            let (n, _) = rustix::net::recv(&theirs, &mut buf, RecvFlags::empty()).expect("start");
+            assert!(matches!(
+                launcher::parse_request(&buf[..n]),
+                Ok(launcher::Request::Start { .. })
+            ));
+            let null: Vec<OwnedFd> = (0..3)
+                .map(|_| std::fs::File::open("/dev/null").expect("/dev/null").into())
+                .collect();
+            let borrowed: Vec<_> = null.iter().map(AsFd::as_fd).collect();
+            let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(3))];
+            let mut control = SendAncillaryBuffer::new(&mut space);
+            assert!(control.push(SendAncillaryMessage::ScmRights(&borrowed)));
+            let started = launcher::encode_reply(&launcher::Reply::Started {
+                session: 7,
+                uid: 1001,
+            });
+            rustix::net::sendmsg(
+                &theirs,
+                &[IoSlice::new(&started)],
+                &mut control,
+                SendFlags::empty(),
+            )
+            .expect("started");
+            rustix::net::recv(&theirs, &mut buf, RecvFlags::empty())
+                .ok()
+                .map(|(n, _)| buf[..n].to_vec())
+        });
+        let session = launcher::Session::Exec {
+            command: b"true",
+            pty: None,
+        };
+        assert!(
+            spawn_remote("alice", session, &scope).await.is_err(),
+            "descriptors that are not pipes were taken"
+        );
+        let next = tokio::task::spawn_blocking(move || stub.join().expect("stub thread"))
+            .await
+            .expect("join");
+        assert_eq!(
+            next,
+            Some(launcher::encode_request(&launcher::Request::End {
+                session: 7
+            })),
+            "the started session was not ended while its connection lives"
+        );
+        drop(scope);
     }
 
     #[test]
