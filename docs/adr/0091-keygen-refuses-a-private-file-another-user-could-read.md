@@ -63,7 +63,7 @@ mode, and refuse a file another user could read before drawing the key.
   (ADR-0058 §3, Failures):
   - it removes both files it created and exits non-zero;
   - the message names the mode or the owner it read back, says another
-    user could read a key there, names a filesystem that does not keep
+    user could read or change a key there, names a filesystem that does not keep
     modes or owners as a likely cause, and says no key was written.
 
 ### 2. Reading the file back

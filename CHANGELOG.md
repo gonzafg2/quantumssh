@@ -50,8 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server refuses a group- or world-readable key at start, but by then
   the key was on disk. `keygen` now reads the private file's mode and
   owner back before it draws the key. It refuses a file another user
-  could read, by a group or other read or write bit or by an owner
-  other than the user who runs it, and leaves no file.
+  could read or change, by a group or other read or write bit or by an
+  owner other than the user who runs it, and leaves no file.
 
 ## [0.4.0] - 2026-12-03
 

@@ -185,7 +185,7 @@ fn write_pair<'a>(
         return Err(Failure {
             message: format!(
                 "{}: {violation}, read back after keygen set mode 0600: another user could \
-                 read a key there, and the filesystem may not keep file modes or owners, \
+                 read or change a key there, and the filesystem may not keep file modes or owners, \
                  as vfat does not, or NFS when it squashes root or cannot map ids; \
                  no key was written",
                 private.path.display()
@@ -206,8 +206,8 @@ fn write_pair<'a>(
     )?;
 
     let observed = |file: &File, target: &Target| {
-        rustix::fs::fstat(file)
-            .map(|st| mode_of(&st) & 0o7777)
+        mode_and_owner(file)
+            .map(|(mode, _)| mode)
             .map_err(|e| Failure {
                 message: format!("{}: cannot stat: {e}", target.path.display()),
                 key_written: true,
