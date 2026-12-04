@@ -77,15 +77,18 @@ the releases it affects.
 
 - An authenticated client could make the server's memory grow without
   bound (0.1.0 to 0.4.0) by sending empty `SSH_MSG_CHANNEL_DATA` on a
-  session channel before it requested a command
+  session channel
   ([GHSA-g3xr-95v7-r65g](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-g3xr-95v7-r65g)).
-  Data received before `exec`, `shell` or `subsystem` was kept as one
-  buffer per message, and an empty message spends none of the window, so
-  nothing bounded the number of buffers: over loopback, 8 million
-  messages grew the process by 189 MiB. One process serves every
-  connection, so running out of memory ended every user's sessions. That
-  data is now appended to one buffer, which holds at most the bytes the
-  window allowed.
+  An empty message spends none of the window, so nothing bounded what
+  it left behind. Before `exec`, `shell` or `subsystem`, each message
+  was kept as its own buffer: over loopback, 8 million messages grew the
+  process by 189 MiB. After a command on a PTY, each one left a zero
+  credit queued for the window, about 5 MiB per 8 million. One process
+  serves every connection, so running out of memory ended every user's
+  sessions. Empty messages are now dropped on arrival, data received
+  before a command is appended to one buffer that holds at most the
+  window's bytes, and the bytes a command accepts are counted as one
+  running total rather than queued per write.
 
 ## [0.4.0] - 2026-12-03
 
