@@ -379,6 +379,9 @@ Server-side, the repository runs:
 - **GitGuardian** account-level scan on every PR
 - **`cargo-deny`** action on every PR
 - **`cargo-audit`** on a weekly cron (Mondays 06:00 UTC)
+- **OpenSSF Scorecard** of `main`, weekly and on every push, published
+  to scorecard.dev and uploaded to code scanning; a signal, not a
+  required check ([ADR-0086](./adr/0086-run-openssf-scorecard-on-main-and-publish-its-results.md))
 
 All of these are configured to fail loud, not silent. During Phase 0
 the cron and the PR action were gated by lightweight predicates while

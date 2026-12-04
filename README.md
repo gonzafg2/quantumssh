@@ -1,6 +1,7 @@
 # QuantumSSH
 
 [![OpenSSH interop](https://img.shields.io/github/actions/workflow/status/gonzafg2/quantumssh/interop.yml?branch=main&style=flat-square&label=OpenSSH%20interop)](https://github.com/gonzafg2/quantumssh/actions/workflows/interop.yml)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/gonzafg2/quantumssh?style=flat-square&label=OpenSSF%20Scorecard)](https://scorecard.dev/viewer/?uri=github.com/gonzafg2/quantumssh)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.21448953-1682D4?style=flat-square&logo=zenodo&logoColor=white)](https://doi.org/10.5281/zenodo.21448953)
 [![License](https://img.shields.io/badge/License-Apache%202.0-D22128?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.92%2B-CE422B?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
