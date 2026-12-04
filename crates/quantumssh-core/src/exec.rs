@@ -497,10 +497,17 @@ fn kill_group(child: &mut Child, pid: Pid) {
     let _ = child.start_kill();
 }
 
-/// Resolves once the child has exited, **without reaping it**
-/// (ADR-0038 §6): on Linux through a pidfd, which becomes readable at
-/// exit; elsewhere, or if that fails, by a `waitid` peek woken by
-/// `SIGCHLD`.
+/// Resolves once the child has exited and this process can reap it,
+/// **without reaping it** (ADR-0038 §6): on Linux through a pidfd, which
+/// becomes readable at exit; elsewhere, or if that fails, by a `waitid`
+/// peek woken by `SIGCHLD`.
+///
+/// The pidfd alone is not enough. A zombie that another process ptraces
+/// is visible only to its tracer until the tracer reaps it, detaches or
+/// exits, and only then to its parent, with a `SIGCHLD`. A reap after the
+/// pidfd alone would block until then, or find nothing to reap. So the
+/// pidfd's answer is checked with the peek, and the peek's loop takes
+/// over when it is not yet reapable (ADR-0090).
 pub(crate) async fn wait_exit(pid: Pid) {
     // ponytail: tokio 1.51.6 deprecates the safe `AsyncFd` constructors
     // (RUSTSEC-2026-0386) in favour of `unsafe` ones, which the workspace
@@ -513,6 +520,7 @@ pub(crate) async fn wait_exit(pid: Pid) {
     if let Ok(fd) = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::NONBLOCK)
         && let Ok(fd) = tokio::io::unix::AsyncFd::with_interest(fd, tokio::io::Interest::READABLE)
         && fd.readable().await.is_ok()
+        && has_exited(pid)
     {
         return;
     }
@@ -531,9 +539,12 @@ pub(crate) async fn wait_exit(pid: Pid) {
     }
 }
 
-/// `waitid(EXITED | NOHANG | NOWAIT)`: true once the child has exited,
-/// which leaves it a zombie. An error also ends the wait; the reap then
-/// reports it.
+/// `waitid(EXITED | NOHANG | NOWAIT)`: true once this process can reap
+/// the child, which is a zombie by then. A child that exited while
+/// another process ptraces it is not reapable until the tracer lets it
+/// go, so this stays false until then: `wait_exit`, and the blocking
+/// reaps after it, depend on that (ADR-0090). An error also ends the
+/// wait; the reap then reports it.
 fn has_exited(pid: Pid) -> bool {
     use rustix::process::{WaitId, WaitIdOptions, waitid};
     !matches!(
@@ -1139,6 +1150,81 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         false
+    }
+
+    /// A child that exits while its own tracer, in another session, still
+    /// ptraces it; shared with the account-mode check.
+    #[cfg(target_os = "linux")]
+    const TRACED_EXIT: &str = include_str!("../../../tests/privsep/traced_exit.py");
+
+    /// ADR-0090: a child that exited while another process ptraces it is
+    /// hidden from this process until the tracer lets go. The wait must not
+    /// end before the child can be reaped, and must end once it can.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_traced_child_is_waited_for_until_it_can_be_reaped() {
+        use std::io::BufRead as _;
+
+        /// Kills the tracer, whatever the test's outcome.
+        struct Tracer(Pid);
+        impl Drop for Tracer {
+            fn drop(&mut self) {
+                let _ = rustix::process::kill_process(self.0, Signal::KILL);
+            }
+        }
+
+        let mut child = std::process::Command::new("python3")
+            .args(["-c", TRACED_EXIT])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let pid = Pid::from_raw(i32::try_from(child.id()).unwrap()).unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .expect("the tracer's line");
+        let fields: Vec<i32> = line
+            .split_whitespace()
+            .filter_map(|f| f.parse().ok())
+            .collect();
+        // The guard first, so that a panic below still kills the tracer.
+        let tracer = fields
+            .first()
+            .and_then(|&raw| Pid::from_raw(raw))
+            .map(Tracer);
+        let [_, seized, errno] = fields[..] else {
+            panic!("the tracer did not report its PID, the seize's result and errno: {line:?}");
+        };
+        assert_eq!(
+            seized, 0,
+            "ptrace(PTRACE_SEIZE) failed with errno {errno}: this host forbids the case under test"
+        );
+
+        // The child is dead, so its pidfd is readable, but it stays
+        // hidden while the tracer lives. It is seen dead first, so that the
+        // window below covers only that state.
+        let stat = format!("/proc/{}/stat", child.id());
+        assert!(
+            wait_blocking(|| std::fs::read_to_string(&stat).is_ok_and(|s| {
+                s.rsplit_once(')')
+                    .and_then(|(_, rest)| rest.split_whitespace().next())
+                    == Some("Z")
+            })),
+            "the child never exited"
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), wait_exit(pid))
+                .await
+                .is_err(),
+            "the wait ended while the child could not be reaped"
+        );
+        assert!(child.try_wait().unwrap().is_none());
+
+        drop(tracer);
+        tokio::time::timeout(Duration::from_secs(10), wait_exit(pid))
+            .await
+            .expect("the wait ends once the tracer is gone");
+        assert!(child.try_wait().unwrap().is_some());
     }
 
     #[tokio::test]

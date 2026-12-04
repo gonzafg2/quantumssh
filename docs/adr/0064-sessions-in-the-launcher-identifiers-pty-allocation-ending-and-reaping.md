@@ -1,6 +1,6 @@
 # ADR 0064: Sessions in the launcher: identifiers, PTY allocation, ending and reaping
 
-- **Status:** Accepted
+- **Status:** Accepted; §5's reaps at shutdown share a deadline, and a leader that a tracer hides is left to init ([ADR-0090](0090-wait-for-a-session-leader-until-it-can-be-reaped.md))
 - **Date:** 2026-11-25 (accepted with the implementing PR [#306](https://github.com/gonzafg2/quantumssh/pull/306); drafted 2026-11-24)
 - **Deciders:** Project lead
 - **Related:**
