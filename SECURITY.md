@@ -66,6 +66,12 @@ this repository.
 If you cannot encrypt your report, plain email is acceptable; do not
 delay disclosure waiting on PGP setup.
 
+You can also report through GitHub's private vulnerability reporting:
+on the repository's **Security** tab, choose **Report a vulnerability**,
+or go straight to
+<https://github.com/gonzafg2/quantumssh/security/advisories/new>. The
+report stays private, and this policy applies to it as to an email.
+
 A useful report typically includes:
 
 - A clear description of the vulnerability and its impact.
@@ -145,6 +151,38 @@ We commit publicly to the following response targets:
 
 If a report falls outside our scope, we will say so explicitly and
 quickly, rather than leaving you waiting.
+
+## How we handle a report
+
+The project lead ([`GOVERNANCE.md`](GOVERNANCE.md)) handles every
+report, from the acknowledgement to the published advisory:
+
+1. **Record.** Each report becomes a draft GitHub security advisory in
+   this repository; a report made through GitHub is one already. Only
+   the repository's administrators, today the maintainer alone, and the
+   people the draft adds as collaborators can see it. The reporter is
+   added if they have a GitHub account and want to be.
+2. **Triage.** The maintainer reproduces the issue, decides whether it
+   is in scope, and records in the draft the affected versions and the
+   severity. You hear the outcome within the targets above. A report
+   out of scope is closed, and you are told why.
+3. **Fix.** The fix is prepared without disclosing the issue. Before
+   the release, you are offered the chance to check that it fixes what
+   you reported.
+4. **Release and advisory.** The advisory is published with the release
+   that fixes the issue, or when the embargo ends, whichever comes
+   first. It names the affected versions and, once a fix is released,
+   the fixed ones; it carries the CVE identifier when one is warranted,
+   and credits you as you asked. The notes of the release that fixes
+   the issue point to it.
+
+An incident in the project's own infrastructure, such as an exposed
+release key, a compromised maintainer account or signing key, or a
+tampered workflow or gate image, is handled as a report against every
+release it can affect. The maintainer revokes what was exposed and
+publishes an advisory that names the affected releases and how to check
+a download. A revoked release key follows the pin set and the recipe
+in [Verifying a release](#verifying-a-release).
 
 ## Coordinated disclosure
 
