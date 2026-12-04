@@ -23,8 +23,6 @@
 // states the intent — nothing here is part of the public API.
 #![allow(clippy::redundant_pub_crate)]
 
-use std::collections::VecDeque;
-
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -188,9 +186,10 @@ struct Driver<'a> {
     pending_out: Option<PendingOut>,
     /// One inbound chunk awaiting handoff to the child's stdin.
     pending_stdin: Option<Vec<u8>>,
-    /// Inbound data that arrived before `exec` was accepted (bounded by
-    /// the window).
-    pre_exec_stdin: VecDeque<Vec<u8>>,
+    /// Inbound data that arrived before `exec` was accepted, in one
+    /// buffer. Every byte in it spent the window, so it holds at most the
+    /// window, and an empty `CHANNEL_DATA` adds nothing to it.
+    pre_exec_stdin: Vec<u8>,
     /// The client sent `CHANNEL_EOF` (no more stdin).
     client_eof: bool,
     /// The client closed before we did (early close).
@@ -260,7 +259,7 @@ impl<'a> Driver<'a> {
             credit_pending: 0,
             pending_out: None,
             pending_stdin: None,
-            pre_exec_stdin: VecDeque::new(),
+            pre_exec_stdin: Vec::new(),
             client_eof: false,
             early_close: false,
             exit_status: None,
@@ -533,8 +532,8 @@ impl Driver<'_> {
         }
         // Refill the single pending slot from the pre-exec buffer (stdin
         // that arrived before the exec was accepted).
-        if self.pending_stdin.is_none() {
-            self.pending_stdin = self.pre_exec_stdin.pop_front();
+        if self.pending_stdin.is_none() && !self.pre_exec_stdin.is_empty() {
+            self.pending_stdin = Some(std::mem::take(&mut self.pre_exec_stdin));
         }
         if let Some(chunk) = self.pending_stdin.take()
             && let Err(returned) = self.child.as_ref().unwrap().try_send_stdin(chunk)
@@ -1078,8 +1077,16 @@ impl Driver<'_> {
             return Err(session.protocol_disconnect("inbound-window-exceeded").await);
         };
         self.in_window = in_window;
+        self.buffer_stdin(data);
+        Ok(())
+    }
+
+    /// Keeps inbound data whose window is already spent. Before `exec` it
+    /// is appended to one buffer, so the memory it holds is the bytes the
+    /// window allowed, whatever the number of messages.
+    fn buffer_stdin(&mut self, data: &[u8]) {
         if self.state == ChannelState::Idle {
-            self.pre_exec_stdin.push_back(data.to_vec());
+            self.pre_exec_stdin.extend_from_slice(data);
         } else if self.child.is_some() {
             // Stash one chunk; handoff happens in phase (B). If one is
             // already stashed, append (both are within the window).
@@ -1088,7 +1095,6 @@ impl Driver<'_> {
                 None => self.pending_stdin = Some(data.to_vec()),
             }
         }
-        Ok(())
     }
 
     async fn on_window_adjust<S>(
@@ -2104,6 +2110,28 @@ mod tests {
             drop(d);
         });
         assert_eq!(*seen.lock().unwrap(), ["exec.started", "exec.finished"]);
+    }
+
+    #[test]
+    fn data_before_exec_is_held_in_one_buffer_of_its_bytes() {
+        let scope = ChildScope::default();
+        let mut d = Driver::new(bare_key(), &scope);
+        d.state = ChannelState::Idle;
+        for _ in 0..1_000_000 {
+            d.buffer_stdin(b"");
+        }
+        assert_eq!(
+            d.pre_exec_stdin.capacity(),
+            0,
+            "empty data must not allocate"
+        );
+        for _ in 0..1000 {
+            d.buffer_stdin(b"x");
+        }
+        d.buffer_stdin(b"yz");
+        let mut expected = vec![b'x'; 1000];
+        expected.extend_from_slice(b"yz");
+        assert_eq!(d.pre_exec_stdin, expected);
     }
 
     #[test]

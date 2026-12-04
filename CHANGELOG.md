@@ -75,6 +75,18 @@ the releases it affects.
   that is not a regular file, such as a pipe, is now refused at start,
   and so is a key file whose length changes while it is read.
 
+- An authenticated client could make the server's memory grow without
+  bound (0.1.0 to 0.4.0) by sending empty `SSH_MSG_CHANNEL_DATA` on a
+  session channel before it requested a command
+  ([GHSA-g3xr-95v7-r65g](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-g3xr-95v7-r65g)).
+  Data received before `exec`, `shell` or `subsystem` was kept as one
+  buffer per message, and an empty message spends none of the window, so
+  nothing bounded the number of buffers: over loopback, 8 million
+  messages grew the process by 189 MiB. One process serves every
+  connection, so running out of memory ended every user's sessions. That
+  data is now appended to one buffer, which holds at most the bytes the
+  window allowed.
+
 ## [0.4.0] - 2026-12-03
 
 Reproducible Linux tarballs. Anyone can rebuild the two Linux tarballs
