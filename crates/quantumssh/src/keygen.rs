@@ -61,16 +61,16 @@ fn run(
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
     private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
 ) -> Result<String, String> {
-    let (parent, leaf) = split(path)?;
-    let parent = std::fs::canonicalize(&parent)
-        .map_err(|e| format!("{}: cannot resolve the directory: {e}", parent.display()))?;
+    let (given, leaf) = split(path)?;
+    let parent = std::fs::canonicalize(&given)
+        .map_err(|e| format!("{}: cannot resolve the directory: {e}", given.display()))?;
     let dir = rustix::fs::open(
         &parent,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(|e| format!("{}: cannot open the directory: {e}", parent.display()))?;
-    check_directory(&dir, &parent)?;
+    check_directory(&dir, &given, &parent)?;
 
     let mut public_leaf = leaf.clone();
     public_leaf.push(".pub");
@@ -117,9 +117,10 @@ fn split(path: &Path) -> Result<(PathBuf, OsString), String> {
 
 /// ADR-0029's directory rule, as ADR-0092 §1 states it for the uid that
 /// runs `keygen`, on the directory the files go into (through its
-/// descriptor) and on every directory above it (ADR-0058 §3 step 3). A
-/// key the server would refuse to read is refused now.
-fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
+/// descriptor) and on every directory on the way to it, as `given` and
+/// as resolved (ADR-0058 §3 step 3, ADR-0092 §2). A key the server would
+/// refuse to read is refused now.
+fn check_directory(dir: &OwnedFd, given: &Path, canonical: &Path) -> Result<(), String> {
     let refused =
         |detail: String| format!("{detail}; the server would refuse a key there (ADR-0029)");
     let euid = rustix::process::geteuid().as_raw();
@@ -128,7 +129,7 @@ fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
     if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, euid) {
         return Err(refused(format!("{}: {violation}", canonical.display())));
     }
-    check_directories(canonical, euid).map_err(|e| match e {
+    check_directories(given, canonical, euid).map_err(|e| match e {
         ConfigError::InsecurePermissions(detail) => refused(detail),
         other => other.detail().to_owned(),
     })
@@ -302,7 +303,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("create test tree");
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).expect("chmod");
-        root
+        // Canonical: the walk also checks the path as given (ADR-0092).
+        std::fs::canonicalize(&root).expect("canonicalize")
     }
 
     #[test]

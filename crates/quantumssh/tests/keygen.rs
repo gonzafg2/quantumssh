@@ -217,6 +217,22 @@ fn an_ancestor_owned_by_another_user_is_refused() {
     assert_refused(&output, &inner, &[], "owned by uid 1000");
 }
 
+/// ADR-0092 §2: the directory that holds a symlink to the parent is
+/// checked, though the directory it leads to is clean.
+#[test]
+fn a_parent_reached_through_a_world_writable_directory_is_refused() {
+    let dir = tree("symlink-held");
+    let open = dir.join("open");
+    let keys = dir.join("keys");
+    std::fs::create_dir(&open).unwrap();
+    std::fs::create_dir(&keys).unwrap();
+    chmod(&open, 0o777);
+    chmod(&keys, 0o700);
+    std::os::unix::fs::symlink(&keys, open.join("link")).unwrap();
+    let output = keygen(&["keygen", open.join("link/hk").to_str().unwrap()]);
+    assert_refused(&output, &keys, &[], "group/world-writable");
+}
+
 /// ADR-0058 §1: every shape but `keygen <PATH>` is a usage error, and
 /// `keygen` is never combined with server flags.
 #[test]

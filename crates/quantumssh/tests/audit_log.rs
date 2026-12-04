@@ -27,7 +27,8 @@ impl Drop for Server {
 }
 
 /// A private directory under `target/`: `StrictModes` refuses files below
-/// a world-writable ancestor such as `/tmp`.
+/// a world-writable ancestor such as `/tmp`. Canonical, because the walk
+/// also checks the directories of the path as given (ADR-0092).
 fn tree(name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/audit-log-tests")
@@ -35,7 +36,7 @@ fn tree(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("create test tree");
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).expect("chmod");
-    root
+    std::fs::canonicalize(&root).expect("canonicalize")
 }
 
 fn write_private(path: &Path, contents: &str) {

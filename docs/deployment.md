@@ -143,9 +143,11 @@ but its owner, or when any directory above it is writable by group or
 others or is owned by anyone but root or the account the server runs as
 ([ADR-0029](adr/0029-phase-2-config-file-v1-schema-parser-strictmodes.md),
 [ADR-0092](adr/0092-strictmodes-checks-each-directory-owner-and-the-path-as-given.md),
-StrictModes). The host key is also a secret: it must be a regular file,
-not readable by group or others, and its owner must be root or the
-account.
+StrictModes). For a path that goes through a symlink, that holds both
+for the directories of the path as configured, the one that holds the
+symlink included, and for those of the file it leads to. The host key
+is also a secret: it must be a regular file, not readable by group or
+others, and its owner must be root or the account.
 
 | Path | Owner | Mode | Why |
 |---|---|---|---|

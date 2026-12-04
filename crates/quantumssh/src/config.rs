@@ -358,12 +358,13 @@ pub fn secret_mode_violation(mode: u32) -> Option<String> {
 
 /// The full `StrictModes` check (ADR-0029): canonicalise first — a
 /// lexical walk over a symlink's ancestors would check the wrong
-/// directories — then apply the file predicates and walk every
-/// ancestor of the canonical path. Returns the canonical path so the
-/// caller reads the file that was checked, not the pre-resolution name
-/// (a symlink retargeted after the check would otherwise redirect the
-/// read). Stat-based and best-effort against the residual stat-to-open
-/// race, matching OpenSSH `secure_filename()`.
+/// directories — then apply the file predicates to the canonical file
+/// and check every directory on the way, as resolved and as given
+/// (ADR-0092). Returns the canonical path so the caller reads the file
+/// that was checked, not the pre-resolution name (a symlink retargeted
+/// after the check would otherwise redirect the read). Stat-based and
+/// best-effort against the residual stat-to-open race, matching OpenSSH
+/// `secure_filename()`.
 pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, ConfigError> {
     let canon = std::fs::canonicalize(path).map_err(|e| {
         ConfigError::FileUnavailable(format!("{}: cannot canonicalise: {e}", path.display()))
@@ -387,23 +388,67 @@ pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, C
             canon.display()
         )));
     }
-    check_directories(&canon, process_uid)?;
+    check_directories(path, &canon, process_uid)?;
     Ok(canon)
 }
 
 /// Applies [`directory_violation`] for `uid` to every ancestor of the
-/// canonical path `canon` (ADR-0029, ADR-0092 §1). Also `keygen`'s check
-/// of the directories above the one it writes into (ADR-0058 §3).
-pub fn check_directories(canon: &Path, uid: u32) -> Result<(), ConfigError> {
-    for dir in canon.ancestors().skip(1) {
+/// canonical path `canon` (ADR-0029, ADR-0092 §1), then to every
+/// directory that resolving `given` goes through ([`lookup_dirs`],
+/// ADR-0092 §2). Also `keygen`'s check of the directories above the one
+/// it writes into (ADR-0058 §3).
+pub fn check_directories(given: &Path, canon: &Path, uid: u32) -> Result<(), ConfigError> {
+    let check = |path: &Path, dir: &Path| {
         let st = stat_or_unavailable(dir)?;
-        if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, uid) {
-            return Err(ConfigError::InsecurePermissions(format!(
+        directory_violation(mode_of(&st), st.st_uid, uid).map_or(Ok(()), |violation| {
+            Err(ConfigError::InsecurePermissions(format!(
                 "{}: ancestor directory {} is {violation}",
-                canon.display(),
+                path.display(),
                 dir.display()
+            )))
+        })
+    };
+    for dir in canon.ancestors().skip(1) {
+        check(canon, dir)?;
+    }
+    let mut dirs = Vec::new();
+    lookup_dirs(given, &mut 0, &mut dirs)?;
+    dirs.iter().try_for_each(|dir| check(given, dir))
+}
+
+/// The most symlinks [`lookup_dirs`] follows: Linux's `MAXSYMLINKS`.
+const MAX_SYMLINKS: u32 = 40;
+
+/// Pushes onto `dirs` every directory that resolving `path` goes through
+/// (ADR-0092 §2): the directory holding each prefix of `path`, made
+/// absolute without resolving symlinks, and, for each prefix that is a
+/// symlink, the same for its target, read from the symlink's own
+/// directory. A directory is named as the walk reaches it, possibly
+/// through a symlink, which `stat` follows to the directory itself.
+fn lookup_dirs(path: &Path, links: &mut u32, dirs: &mut Vec<PathBuf>) -> Result<(), ConfigError> {
+    let failed = |at: &Path, what: &str, e: std::io::Error| {
+        ConfigError::FileUnavailable(format!("{}: cannot {what}: {e}", at.display()))
+    };
+    let absolute = std::path::absolute(path).map_err(|e| failed(path, "make absolute", e))?;
+    for prefix in absolute.ancestors() {
+        let Some(dir) = prefix.parent() else {
+            continue;
+        };
+        dirs.push(dir.to_path_buf());
+        let meta = std::fs::symlink_metadata(prefix).map_err(|e| failed(prefix, "stat", e))?;
+        if !meta.is_symlink() {
+            continue;
+        }
+        *links += 1;
+        if *links > MAX_SYMLINKS {
+            return Err(ConfigError::FileUnavailable(format!(
+                "{}: more than {MAX_SYMLINKS} symlinks",
+                path.display()
             )));
         }
+        let target = std::fs::read_link(prefix).map_err(|e| failed(prefix, "read link", e))?;
+        let from = std::fs::canonicalize(dir).map_err(|e| failed(dir, "canonicalise", e))?;
+        lookup_dirs(&from.join(target), links, dirs)?;
     }
     Ok(())
 }
@@ -827,6 +872,9 @@ accept_burst = 5
     // Trees live under the workspace `target/` (the checkout's ancestor
     // chain must itself pass the walk — the same assumption the interop
     // harness makes), one unique root per test to survive parallel runs.
+    // A tree is named by its canonical path: the walk also checks the
+    // directories of the path as given (ADR-0092), and `crates/` on the
+    // way through `..` is not the tree's to pass.
 
     fn tree(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -835,7 +883,7 @@ accept_burst = 5
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("create test tree");
         set_mode(&root, 0o700);
-        root
+        std::fs::canonicalize(&root).expect("canonicalize test tree")
     }
 
     fn set_mode(path: &Path, mode: u32) {
@@ -936,6 +984,41 @@ accept_burst = 5
         let err = check_trusted_file(&file, TrustedClass::Input).unwrap_err();
         assert!(matches!(err, ConfigError::InsecurePermissions(_)), "{err}");
         assert!(err.to_string().contains("owned by uid 1000"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn e2e_the_directory_holding_a_symlink_is_checked() {
+        // ADR-0092 §2: the directory that holds a symlink on the way is
+        // checked, though it is no ancestor of the canonical path, also
+        // when the symlink is reached through another one.
+        let root = tree("held");
+        let real = root.join("real");
+        let dirty = root.join("dirty");
+        let clean = root.join("clean");
+        for (dir, mode) in [(&real, 0o700), (&dirty, 0o770), (&clean, 0o700)] {
+            std::fs::create_dir(dir).expect("create dir");
+            set_mode(dir, mode);
+        }
+        write_file(&real, "authorized_keys", 0o600);
+        let link = |target: &str, dir: &Path| {
+            std::os::unix::fs::symlink(target, dir.join("authorized_keys")).expect("symlink");
+        };
+        link("../real/authorized_keys", &dirty);
+        link("../dirty/authorized_keys", &clean);
+        for given in [dirty.join("authorized_keys"), clean.join("authorized_keys")] {
+            let err = check_trusted_file(&given, TrustedClass::Input).unwrap_err();
+            assert!(
+                matches!(err, ConfigError::InsecurePermissions(_)),
+                "{}: {err}",
+                given.display()
+            );
+            assert!(
+                err.to_string().contains("dirty"),
+                "{}: {err}",
+                given.display()
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
