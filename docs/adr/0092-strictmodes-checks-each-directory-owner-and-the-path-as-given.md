@@ -1,7 +1,7 @@
 # ADR 0092: StrictModes checks each directory's owner, and the directories of the path as given
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04 (accepted with the implementing PR [#364](https://github.com/gonzafg2/quantumssh/pull/364); drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0029](0029-phase-2-config-file-v1-schema-parser-strictmodes.md)'s StrictModes check: the ancestor-directory predicate gains an owner rule, and the walk covers the directories of the path as given as well as those of the canonical path.

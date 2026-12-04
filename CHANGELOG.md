@@ -9,11 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.1] - 2026-12-04
 
-A security release. It fixes the three defects that the AI-assisted
-review of `0.4.0`, stage 1 of the Phase-3 audit
+A security release. It fixes the defects that the AI-assisted review of
+`0.4.0`, stage 1 of the Phase-3 audit
 ([RFC-0023](docs/rfcs/0023-the-phase-3-security-audit.md)), found and the
-maintainer reproduced. Each has an advisory, and its entry below names
-the releases it affects.
+maintainer confirmed. Five have an advisory, and each of those entries
+names the releases it affects. Another control bounds each of the
+others.
 
 ### Security
 
@@ -89,6 +90,46 @@ the releases it affects.
   before a command is appended to one buffer that holds at most the
   window's bytes, and the bytes a command accepts are counted as one
   running total rather than queued per write.
+
+- In account mode, an account whose UID is the network server's own
+  could still authenticate, though the launcher refused every session
+  it asked for. The account record read after a credential verifies
+  now refuses that UID as it refuses 0
+  (#360).
+
+- In account mode, a session the launcher had started went on running
+  when a later local step of its start failed, while the channel
+  reported a failed spawn (exit status 127). The server now ends the
+  session on every error after the launcher's `started`
+  (#361).
+
+- StrictModes now checks each directory on a trusted file's path for
+  its owner, root or the user that checks it, as well as its mode, and
+  checks the directories of the path as given, through each symlink, as
+  well as those of the resolved path
+  ([ADR-0092](docs/adr/0092-strictmodes-checks-each-directory-owner-and-the-path-as-given.md),
+  #364). The server
+  refuses at start a file below a directory a third user owns, or
+  reached through a symlink in a directory others can write, and
+  `quantumssh keygen` refuses such a path. The layout under
+  `/etc/quantumssh` that `docs/deployment.md` describes is unchanged.
+
+### Fixed
+
+- The per-source accept rate (`accept_rate`) admitted more than its
+  rate when the rate does not divide 1000: at 1001 per second, every
+  connection within one millisecond gained a token. Each refill now
+  credits its elapsed time once
+  (#362).
+
+### Changed
+
+- The server identifies itself as `SSH-2.0-quantumssh`, without the
+  release number (threat model §3.2.1). `quantumssh --version` still
+  prints it (#363).
+- The release workflow takes the SBOM artifact, made by third-party
+  code on a runner of its own, as one regular file before it attests
+  it (#353).
 
 ## [0.4.0] - 2026-12-03
 

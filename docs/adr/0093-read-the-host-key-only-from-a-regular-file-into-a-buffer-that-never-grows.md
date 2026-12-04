@@ -1,7 +1,7 @@
 # ADR 0093: Read the host key only from a regular file, into a buffer that never grows
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-04 (accepted with the implementing PR [#365](https://github.com/gonzafg2/quantumssh/pull/365); drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0029](0029-phase-2-config-file-v1-schema-parser-strictmodes.md)'s StrictModes predicates: the host key, the one secret among the trusted files, must also be a regular file.
