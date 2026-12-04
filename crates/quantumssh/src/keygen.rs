@@ -12,11 +12,12 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use quantumssh_core::account::directory_violation;
 use quantumssh_core::host_key::{GeneratedHostKey, RngError, generate_host_key};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use rustix::io::Errno;
 
-use crate::config::{ancestor_violation, mode_of, secret_mode_violation};
+use crate::config::{ConfigError, check_directories, mode_of, secret_mode_violation};
 
 /// Runs the subcommand: on success, prints the two paths with their modes
 /// and the fingerprint.
@@ -114,29 +115,23 @@ fn split(path: &Path) -> Result<(PathBuf, OsString), String> {
     ))
 }
 
-/// ADR-0029's ancestor rule, on the directory the files go into (through
-/// its descriptor) and on every directory above it (ADR-0058 §3 step 3).
-/// A key the server would refuse to read is refused now.
+/// ADR-0029's directory rule, as ADR-0092 §1 states it for the uid that
+/// runs `keygen`, on the directory the files go into (through its
+/// descriptor) and on every directory above it (ADR-0058 §3 step 3). A
+/// key the server would refuse to read is refused now.
 fn check_directory(dir: &OwnedFd, canonical: &Path) -> Result<(), String> {
-    let refused = |at: &Path, violation: String| {
-        format!(
-            "{}: {violation}; the server would refuse a key there (ADR-0029)",
-            at.display()
-        )
-    };
+    let refused =
+        |detail: String| format!("{detail}; the server would refuse a key there (ADR-0029)");
+    let euid = rustix::process::geteuid().as_raw();
     let st =
         rustix::fs::fstat(dir).map_err(|e| format!("{}: cannot stat: {e}", canonical.display()))?;
-    if let Some(violation) = ancestor_violation(mode_of(&st)) {
-        return Err(refused(canonical, violation));
+    if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, euid) {
+        return Err(refused(format!("{}: {violation}", canonical.display())));
     }
-    for ancestor in canonical.ancestors().skip(1) {
-        let st = rustix::fs::stat(ancestor)
-            .map_err(|e| format!("{}: cannot stat: {e}", ancestor.display()))?;
-        if let Some(violation) = ancestor_violation(mode_of(&st)) {
-            return Err(refused(ancestor, violation));
-        }
-    }
-    Ok(())
+    check_directories(canonical, euid).map_err(|e| match e {
+        ConfigError::InsecurePermissions(detail) => refused(detail),
+        other => other.detail().to_owned(),
+    })
 }
 
 /// Steps 4 to 9 of ADR-0058 §3, with ADR-0091's check of the private

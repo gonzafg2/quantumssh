@@ -13,6 +13,7 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use quantumssh_core::account::directory_violation;
 use serde::Deserialize;
 
 /// Startup configuration failures, classified by the ADR-0029 values.
@@ -355,17 +356,6 @@ pub fn secret_mode_violation(mode: u32) -> Option<String> {
     file_violation(mode, 0, 0, TrustedClass::Secret)
 }
 
-/// The ancestor-directory predicate — writability only (ADR-0029). Also
-/// the check `keygen` applies to the directory it writes into (ADR-0058).
-pub fn ancestor_violation(mode: u32) -> Option<String> {
-    (mode & WRITE_OTHERS != 0).then(|| {
-        format!(
-            "group/world-writable ancestor directory (mode {:04o})",
-            mode & 0o7777
-        )
-    })
-}
-
 /// The full `StrictModes` check (ADR-0029): canonicalise first — a
 /// lexical walk over a symlink's ancestors would check the wrong
 /// directories — then apply the file predicates and walk every
@@ -397,17 +387,25 @@ pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, C
             canon.display()
         )));
     }
+    check_directories(&canon, process_uid)?;
+    Ok(canon)
+}
+
+/// Applies [`directory_violation`] for `uid` to every ancestor of the
+/// canonical path `canon` (ADR-0029, ADR-0092 §1). Also `keygen`'s check
+/// of the directories above the one it writes into (ADR-0058 §3).
+pub fn check_directories(canon: &Path, uid: u32) -> Result<(), ConfigError> {
     for dir in canon.ancestors().skip(1) {
         let st = stat_or_unavailable(dir)?;
-        if let Some(violation) = ancestor_violation(mode_of(&st)) {
+        if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, uid) {
             return Err(ConfigError::InsecurePermissions(format!(
-                "{}: {violation} at {}",
+                "{}: ancestor directory {} is {violation}",
                 canon.display(),
                 dir.display()
             )));
         }
     }
-    Ok(canon)
+    Ok(())
 }
 
 fn stat_or_unavailable(path: &Path) -> Result<rustix::fs::Stat, ConfigError> {
@@ -824,14 +822,6 @@ accept_burst = 5
         }
     }
 
-    #[test]
-    fn ancestor_writability_is_the_only_ancestor_predicate() {
-        assert!(ancestor_violation(0o775).is_some());
-        assert!(ancestor_violation(0o757).is_some());
-        assert_eq!(ancestor_violation(0o755), None);
-        assert_eq!(ancestor_violation(0o700), None);
-    }
-
     // ---- end-to-end walk over the real filesystem ----
     //
     // Trees live under the workspace `target/` (the checkout's ancestor
@@ -926,6 +916,26 @@ accept_burst = 5
         let err = check_trusted_file(&fifo, TrustedClass::Secret).unwrap_err();
         assert!(matches!(err, ConfigError::InsecurePermissions(_)), "{err}");
         assert!(err.to_string().contains("not a regular file"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn e2e_ancestor_owned_by_another_user_is_insecure_permissions() {
+        // ADR-0092 §1: the owner of a directory can rename and replace
+        // its entries whatever their owner and mode. Only root can give a
+        // directory to another user.
+        if !rustix::process::geteuid().is_root() {
+            return;
+        }
+        let root = tree("owner");
+        let sub = root.join("sub");
+        std::fs::create_dir(&sub).expect("create subdir");
+        set_mode(&sub, 0o755);
+        let file = write_file(&sub, "authorized_keys", 0o644);
+        std::os::unix::fs::chown(&sub, Some(UID), None).expect("chown subdir");
+        let err = check_trusted_file(&file, TrustedClass::Input).unwrap_err();
+        assert!(matches!(err, ConfigError::InsecurePermissions(_)), "{err}");
+        assert!(err.to_string().contains("owned by uid 1000"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

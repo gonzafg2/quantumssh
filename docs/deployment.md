@@ -139,8 +139,10 @@ get in their way.
 ## 3. Lay out `/etc/quantumssh`
 
 The server refuses to start when a trusted file is writable by anyone
-but its owner, or when any directory above it is
+but its owner, or when any directory above it is writable by group or
+others or is owned by anyone but root or the account the server runs as
 ([ADR-0029](adr/0029-phase-2-config-file-v1-schema-parser-strictmodes.md),
+[ADR-0092](adr/0092-strictmodes-checks-each-directory-owner-and-the-path-as-given.md),
 StrictModes). The host key is also a secret: it must be a regular file,
 not readable by group or others, and its owner must be root or the
 account.
@@ -183,7 +185,8 @@ the following:
   HOST IDENTIFICATION HAS CHANGED". Once clients have the new
   fingerprint, destroy the old private key.
 - It refuses a directory the server would refuse to read the key from
-  (the StrictModes rule above).
+  (the StrictModes rule above, with the user who runs `keygen` in place
+  of the account).
 - It refuses to write the key where another user could read it: when
   the private file, read back after `keygen` sets `0600`, has a group or
   other read or write bit, or belongs to another user. That happens on a
@@ -655,6 +658,9 @@ brew services start quantumssh
 - The `chmod`: Homebrew's installer leaves its `etc` group-writable on
   macOS for an account in the `admin` group, and the server refuses its
   configuration and keys below a group-writable directory (step 3).
+- The server also refuses them below a directory that another user
+  owns (step 3), so run `keygen` and `brew services` as the user who
+  owns the Homebrew prefix.
 - `brew install` trusts the formula's `sha256`, not the PGP signature.
   For the full chain, verify the tarball as in step 1.
 
