@@ -500,6 +500,37 @@ async fn window_change_without_a_pty_is_refused() {
 }
 
 #[tokio::test]
+async fn exec_cat_gets_stdin_sent_before_the_exec_first_and_in_order() {
+    // Data that arrives before `exec` is held in one buffer and handed to
+    // the command ahead of what follows; empty messages add nothing.
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let (mut stream, mut client) = authenticate(addr, &host_key).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    for data in [&b"one,"[..], b"", b"two,", b""] {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, data))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"cat"))
+        .await;
+    for data in [&b""[..], b"three"] {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, data))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_EOF, server_chan))
+        .await;
+
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    assert_eq!(stdout, b"one,two,three");
+    assert_eq!(exit, Some(0));
+}
+
+#[tokio::test]
 async fn shell_without_a_pty_runs_on_pipes() {
     // ADR-0038 §1: `shell` without a PTY starts `/bin/sh` on pipes, like
     // `exec`, and reads its commands from stdin.
@@ -624,6 +655,63 @@ async fn cancel_safety_under_load() {
     client
         .write_sealed(&mut stream, &channel_one_field(CH_CLOSE, server_chan))
         .await;
+}
+
+#[tokio::test]
+async fn stdin_past_the_window_flows_as_the_command_reads_it() {
+    // ADR-0023: 3 MiB of stdin exceeds the server's 2 MiB window, which is
+    // spent before the exec, so the rest can only be sent once the server
+    // returns the window the command's reads free with WINDOW_ADJUST.
+    const WINDOW: usize = 2 * 1024 * 1024;
+    const PACKET: usize = 32 * 1024;
+    const N: usize = 3 * 1024 * 1024;
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let (mut stream, mut client) = authenticate(addr, &host_key).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    let chunk = vec![b'x'; PACKET];
+    for _ in 0..WINDOW / PACKET {
+        client
+            .write_sealed(&mut stream, &channel_data(server_chan, &chunk))
+            .await;
+    }
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"wc -c"))
+        .await;
+
+    // Without a WINDOW_ADJUST the read below fails at its budget.
+    let mut sent = WINDOW;
+    let mut window = 0;
+    while sent < N {
+        let pkt = client.read_sealed(&mut stream).await;
+        let mut r = Reader::new(&pkt);
+        if r.byte().unwrap() != CH_WINDOW_ADJUST {
+            continue; // CHANNEL_SUCCESS for the exec
+        }
+        let _ = r.uint32().unwrap();
+        window += usize::try_from(r.uint32().unwrap()).unwrap();
+        while sent < N && window > 0 {
+            let n = PACKET.min(window).min(N - sent);
+            client
+                .write_sealed(&mut stream, &channel_data(server_chan, &chunk[..n]))
+                .await;
+            sent += n;
+            window -= n;
+        }
+    }
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_EOF, server_chan))
+        .await;
+
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    let count = String::from_utf8(stdout).expect("utf-8");
+    assert_eq!(
+        count.trim().parse::<usize>(),
+        Ok(N),
+        "the command read every byte"
+    );
+    assert_eq!(exit, Some(0));
 }
 
 #[tokio::test]

@@ -23,10 +23,8 @@
 // states the intent — nothing here is part of the public API.
 #![allow(clippy::redundant_pub_crate)]
 
-use std::collections::VecDeque;
-
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use tracing::info;
 
@@ -184,13 +182,17 @@ struct Driver<'a> {
     in_window: u32,
     /// Child-consumed inbound bytes not yet returned as `WINDOW_ADJUST`.
     credit_pending: u32,
+    /// The child's consumed total already counted, from `consumed_rx`.
+    consumed_seen: u64,
     /// Output chunk being sent, if any.
     pending_out: Option<PendingOut>,
     /// One inbound chunk awaiting handoff to the child's stdin.
     pending_stdin: Option<Vec<u8>>,
-    /// Inbound data that arrived before `exec` was accepted (bounded by
-    /// the window).
-    pre_exec_stdin: VecDeque<Vec<u8>>,
+    /// Inbound data that arrived before `exec` was accepted, in one
+    /// buffer. Every byte in it spent the window, so it holds at most the
+    /// window's bytes; its allocation can reach about twice that, as a
+    /// `Vec` grows.
+    pre_exec_stdin: Vec<u8>,
     /// The client sent `CHANNEL_EOF` (no more stdin).
     client_eof: bool,
     /// The client closed before we did (early close).
@@ -258,9 +260,10 @@ impl<'a> Driver<'a> {
             out_max_pkt: 0,
             in_window: 0,
             credit_pending: 0,
+            consumed_seen: 0,
             pending_out: None,
             pending_stdin: None,
-            pre_exec_stdin: VecDeque::new(),
+            pre_exec_stdin: Vec::new(),
             client_eof: false,
             early_close: false,
             exit_status: None,
@@ -443,11 +446,12 @@ where
                     None => d.child_out_closed = true,
                 }
             }
-            credit = recv_opt_consumed(consumed), if consumed_active => {
-                match credit {
-                    Some(n) => {
+            total = recv_opt_consumed(consumed), if consumed_active => {
+                match total {
+                    Some(total) => {
+                        let n = d.newly_consumed(total);
+                        let n = u32::try_from(n).unwrap_or(u32::MAX);
                         d.credit_pending = d.credit_pending.saturating_add(n);
-                        d.bytes_received = d.bytes_received.saturating_add(u64::from(n));
                     }
                     None => d.consumed_closed = true,
                 }
@@ -480,10 +484,14 @@ async fn recv_opt_out(rx: Option<&mut mpsc::Receiver<ChildChunk>>) -> Option<Chi
     }
 }
 
-/// Receives one stdin-consumed ack, or never resolves if absent.
-async fn recv_opt_consumed(rx: Option<&mut mpsc::UnboundedReceiver<u32>>) -> Option<u32> {
+/// Waits for the child's stdin-consumed total to change and returns it,
+/// `None` once the pumps have gone, or never resolves if absent.
+async fn recv_opt_consumed(rx: Option<&mut watch::Receiver<u64>>) -> Option<u64> {
     match rx {
-        Some(r) => r.recv().await,
+        Some(r) => match r.changed().await {
+            Ok(()) => Some(*r.borrow_and_update()),
+            Err(_) => None,
+        },
         None => std::future::pending().await,
     }
 }
@@ -533,8 +541,8 @@ impl Driver<'_> {
         }
         // Refill the single pending slot from the pre-exec buffer (stdin
         // that arrived before the exec was accepted).
-        if self.pending_stdin.is_none() {
-            self.pending_stdin = self.pre_exec_stdin.pop_front();
+        if self.pending_stdin.is_none() && !self.pre_exec_stdin.is_empty() {
+            self.pending_stdin = Some(std::mem::take(&mut self.pre_exec_stdin));
         }
         if let Some(chunk) = self.pending_stdin.take()
             && let Err(returned) = self.child.as_ref().unwrap().try_send_stdin(chunk)
@@ -646,12 +654,10 @@ impl Driver<'_> {
         {
             self.emit_started();
             self.finished_emitted = true;
-            // Credits still queued when the channel closes are bytes the
+            // Credits not yet read when the channel closes are bytes the
             // child received before it did: count them (ADR-0042).
-            if let Some(child) = self.child.as_mut() {
-                while let Ok(n) = child.consumed_rx.try_recv() {
-                    self.bytes_received = self.bytes_received.saturating_add(u64::from(n));
-                }
+            if let Some(total) = self.child.as_ref().map(|c| *c.consumed_rx.borrow()) {
+                self.newly_consumed(total);
             }
             let exit_status = self.exit_status.unwrap_or(EXIT_SPAWN_FAILED);
             let cert = self.authenticated.certificate.as_ref();
@@ -1078,8 +1084,29 @@ impl Driver<'_> {
             return Err(session.protocol_disconnect("inbound-window-exceeded").await);
         };
         self.in_window = in_window;
+        self.buffer_stdin(data);
+        Ok(())
+    }
+
+    /// Counts the bytes the child accepted since the last call, from the
+    /// pumps' running total, and returns them.
+    const fn newly_consumed(&mut self, total: u64) -> u64 {
+        let n = total.saturating_sub(self.consumed_seen);
+        self.consumed_seen = total;
+        self.bytes_received = self.bytes_received.saturating_add(n);
+        n
+    }
+
+    /// Keeps inbound data whose window is already spent. An empty message
+    /// is dropped here, in every state, so it never reaches a buffer or a
+    /// pump. Before `exec` data is appended to one buffer, so it holds at
+    /// most the window's bytes whatever the number of messages.
+    fn buffer_stdin(&mut self, data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
         if self.state == ChannelState::Idle {
-            self.pre_exec_stdin.push_back(data.to_vec());
+            self.pre_exec_stdin.extend_from_slice(data);
         } else if self.child.is_some() {
             // Stash one chunk; handoff happens in phase (B). If one is
             // already stashed, append (both are within the window).
@@ -1088,7 +1115,6 @@ impl Driver<'_> {
                 None => self.pending_stdin = Some(data.to_vec()),
             }
         }
-        Ok(())
     }
 
     async fn on_window_adjust<S>(
@@ -2104,6 +2130,46 @@ mod tests {
             drop(d);
         });
         assert_eq!(*seen.lock().unwrap(), ["exec.started", "exec.finished"]);
+    }
+
+    #[test]
+    fn data_before_exec_is_held_in_one_buffer_of_its_bytes() {
+        let scope = ChildScope::default();
+        let mut d = Driver::new(bare_key(), &scope);
+        d.state = ChannelState::Idle;
+        for _ in 0..1_000_000 {
+            d.buffer_stdin(b"");
+        }
+        assert_eq!(
+            d.pre_exec_stdin.capacity(),
+            0,
+            "empty data must not allocate"
+        );
+        for _ in 0..1000 {
+            d.buffer_stdin(b"x");
+        }
+        d.buffer_stdin(b"yz");
+        let mut expected = vec![b'x'; 1000];
+        expected.extend_from_slice(b"yz");
+        assert_eq!(d.pre_exec_stdin, expected);
+    }
+
+    #[tokio::test]
+    async fn empty_data_after_exec_queues_nothing_for_the_child() {
+        // After `exec` an empty message spends no window either: it must
+        // not become a chunk for the pump, or a zero-byte write.
+        let scope = ChildScope::default();
+        let mut d = Driver::new(bare_key(), &scope);
+        d.state = ChannelState::Running;
+        d.child = Some(exec::spawn(Program::Exec("cat"), &scope).expect("spawn"));
+        for _ in 0..1000 {
+            d.buffer_stdin(b"");
+        }
+        assert_eq!(d.pending_stdin, None, "empty data must queue nothing");
+        d.buffer_stdin(b"x");
+        assert_eq!(d.pending_stdin.as_deref(), Some(&b"x"[..]));
+        drop(d);
+        scope.join().await;
     }
 
     #[test]

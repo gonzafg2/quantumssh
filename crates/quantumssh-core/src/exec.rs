@@ -38,7 +38,7 @@ use rustix::process::{Pid, Signal};
 use tokio::io::unix::AsyncFd;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Interest};
 use tokio::process::{Child, Command};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 
@@ -146,9 +146,10 @@ pub(crate) struct ChildIo {
     /// [`ChildChunk::Exited`]; `None` once all the child's tasks have
     /// finished.
     pub out_rx: mpsc::Receiver<ChildChunk>,
-    /// Bytes the child has actually read from stdin — drives inbound
-    /// window replenishment (ADR-0023).
-    pub consumed_rx: mpsc::UnboundedReceiver<u32>,
+    /// The running total of bytes the child has actually read from stdin
+    /// — drives inbound window replenishment (ADR-0023). One value, so
+    /// its memory does not grow with the number of writes.
+    pub consumed_rx: watch::Receiver<u64>,
     /// Hands stdin chunks to the stdin pump, or to a PTY's master pump;
     /// `None` once input is closed (client `CHANNEL_EOF` or early
     /// `CHANNEL_CLOSE`). On pipes that sends the child EOF; a terminal has
@@ -614,7 +615,7 @@ fn spawn_piped(mut cmd: Command, scope: &ChildScope) -> io::Result<ChildIo> {
     let reaper = Reaper::register(child, scope, None)?;
 
     let (out_tx, out_rx) = mpsc::channel::<ChildChunk>(OUT_QUEUE);
-    let (consumed_tx, consumed_rx) = mpsc::unbounded_channel::<u32>();
+    let (consumed_tx, consumed_rx) = watch::channel(0u64);
     let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(STDIN_QUEUE);
     let (kill_tx, kill_rx) = oneshot::channel();
 
@@ -693,7 +694,7 @@ pub(crate) fn spawn_pty(
     reaper.on_exit = Some(exited_tx);
 
     let (out_tx, out_rx) = mpsc::channel::<ChildChunk>(OUT_QUEUE);
-    let (consumed_tx, consumed_rx) = mpsc::unbounded_channel::<u32>();
+    let (consumed_tx, consumed_rx) = watch::channel(0u64);
     let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(STDIN_QUEUE);
     let (kill_tx, kill_rx) = oneshot::channel();
     let (failed_tx, failed_rx) = oneshot::channel();
@@ -745,7 +746,7 @@ async fn pump_pty(
     master: Arc<AsyncFd<OwnedFd>>,
     out_tx: mpsc::Sender<ChildChunk>,
     mut stdin_rx: mpsc::Receiver<Vec<u8>>,
-    consumed: mpsc::UnboundedSender<u32>,
+    consumed: watch::Sender<u64>,
     mut leader_exited: oneshot::Receiver<()>,
     failed: oneshot::Sender<()>,
 ) {
@@ -800,7 +801,7 @@ async fn pump_pty(
                     }) {
                         Ok(Ok(n)) => {
                             *written += n;
-                            if u32::try_from(n).map_or(true, |n| consumed.send(n).is_err()) {
+                            if !credit(&consumed, n) {
                                 return;
                             }
                             if *written == chunk.len() {
@@ -890,17 +891,24 @@ where
     }
 }
 
+/// Adds `n` bytes the child accepted to the running total the driver
+/// reads for window credit. Returns false once the driver has gone.
+fn credit(consumed: &watch::Sender<u64>, n: usize) -> bool {
+    if n > 0 {
+        let n = u64::try_from(n).unwrap_or(u64::MAX);
+        consumed.send_modify(|total| *total = total.saturating_add(n));
+    }
+    !consumed.is_closed()
+}
+
 /// Writes stdin chunks to the child. Each write waits until the child
 /// reads, which backpressures the wire through the gated inbound window;
 /// the length of each successful write, partial ones included, lets the
 /// driver replenish that window (ADR-0023) and count the bytes the child
 /// received (ADR-0042). Dropping the pipe at the end closes the child's
 /// stdin.
-async fn pump_stdin<W>(
-    mut pipe: W,
-    mut rx: mpsc::Receiver<Vec<u8>>,
-    consumed: mpsc::UnboundedSender<u32>,
-) where
+async fn pump_stdin<W>(mut pipe: W, mut rx: mpsc::Receiver<Vec<u8>>, consumed: watch::Sender<u64>)
+where
     W: AsyncWrite + Unpin,
 {
     while let Some(chunk) = rx.recv().await {
@@ -913,7 +921,7 @@ async fn pump_stdin<W>(
                 Ok(0) | Err(_) => return,
                 Ok(n) => n,
             };
-            if u32::try_from(n).map_or(true, |n| consumed.send(n).is_err()) {
+            if !credit(&consumed, n) {
                 return;
             }
             rest = &rest[n..];
@@ -1017,7 +1025,7 @@ pub(crate) async fn spawn_remote(
         mut guard,
     } = started;
     let (out_tx, out_rx) = mpsc::channel::<ChildChunk>(OUT_QUEUE);
-    let (consumed_tx, consumed_rx) = mpsc::unbounded_channel::<u32>();
+    let (consumed_tx, consumed_rx) = watch::channel(0u64);
     let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(STDIN_QUEUE);
     let (kill_tx, kill_rx) = oneshot::channel();
     let (failed_tx, failed_rx) = oneshot::channel();
@@ -1520,15 +1528,12 @@ mod tests {
             .expect("spawn");
         let stdin = child.stdin.take().expect("stdin piped");
         let (tx, rx) = mpsc::channel(1);
-        let (consumed_tx, mut consumed_rx) = mpsc::unbounded_channel();
+        let (consumed_tx, consumed_rx) = watch::channel(0u64);
         tx.send(vec![0u8; 4 * 1024 * 1024]).await.expect("queue");
         drop(tx);
         pump_stdin(stdin, rx, consumed_tx).await;
         child.wait().await.expect("wait");
-        let mut credited = 0u64;
-        while let Ok(n) = consumed_rx.try_recv() {
-            credited += u64::from(n);
-        }
+        let credited = *consumed_rx.borrow();
         assert!(credited > 0, "the bytes the child read were not credited");
         assert!(credited < 4 * 1024 * 1024, "the child did not read it all");
     }
