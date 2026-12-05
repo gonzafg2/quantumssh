@@ -47,6 +47,10 @@ We will freeze **`v0.4.3`** for the independent audit:
 - released on 2026-12-05, with its Linux tarballs rebuilt to the same
   bytes before signing (RFC-0022).
 
+`docs/audits/scope.md` names it as stage 2's commit, in place of its
+"TBD". No file in scope was added, moved or removed since `v0.4.0`, so
+the scope's paths hold for both stages.
+
 - **A3-02 stays in the frozen code.** Stage 1's report lists it as
   holding, with its fix pending under RFC-0024. The auditor receives
   that report (RFC-0023 §3), so A3-02 is known before the audit starts.
