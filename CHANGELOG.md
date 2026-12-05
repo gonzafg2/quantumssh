@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal is hung up without waiting for the client's close. Until the
   client's close comes, channel requests now get no reply and no window
   credit is returned, as OpenSSH's server does (AIR-019).
+- The release's static-link check now fails when `readelf` or `otool`
+  fails, or when `otool` lists no library, as it is documented to. A
+  tool that failed let the check pass (AIR-026).
 
 ## [0.4.3] - 2026-12-05
 
