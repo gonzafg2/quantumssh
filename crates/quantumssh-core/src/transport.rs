@@ -1732,9 +1732,12 @@ mod tests {
 
     const CHACHA: &str = "chacha20-poly1305@openssh.com";
 
-    /// One direction's cipher: both ends of it build the same one.
-    fn chacha(key: u8) -> PacketCipher {
-        PacketCipher::new(CHACHA, &[key; 64], &[]).expect("cipher")
+    /// One direction's cipher: both ends of it build the same one. The 64
+    /// key bytes run up from `first`, as `cipher.rs`'s tests build theirs,
+    /// so the two directions' keys differ.
+    fn chacha(first: u8) -> PacketCipher {
+        let key: Vec<u8> = (first..first + 64).collect();
+        PacketCipher::new(CHACHA, &key, &[]).expect("cipher")
     }
 
     /// Reads one frame the machine sealed under `seqnr` and opens it.
