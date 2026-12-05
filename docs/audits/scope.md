@@ -17,10 +17,11 @@ Stage 1 sends this document, whole, to every run, with the prompt in
 | Stage | Tag | Commit |
 |---|---|---|
 | 1, the AI-assisted review | `v0.4.0` | `69bdcc75db128e576638cbc278e67930a1b7dddd` |
-| 2, the independent audit | TBD: a later tag that includes stage 1's fixes (RFC-0023 §3) | TBD |
+| 2, the independent audit | `v0.4.3` ([ADR-0096](../adr/0096-freeze-v0.4.3-for-the-independent-audit.md)) | `a1ae74b25ccc9efdf897c62fff076ae7b53ca3a9` |
 
 Every path and line number below is at the stage's commit. The line
-counts are stage 1's, inline tests included.
+counts are stage 1's, inline tests included. No file in scope was
+added, moved or removed between the two commits.
 
 ## The areas, in priority order
 
