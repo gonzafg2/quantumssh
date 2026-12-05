@@ -1299,6 +1299,33 @@ async fn ignore_debug_unimplemented_are_tolerated_post_auth() {
 }
 
 #[tokio::test]
+async fn after_the_servers_close_a_channel_request_gets_no_reply() {
+    // Between the two CLOSEs a channel request has no sink and gets no
+    // reply, as sshd sends none once it has sent its own CLOSE.
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let (mut stream, mut client) = authenticate(addr, &host_key).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"true"))
+        .await;
+    while client.read_sealed(&mut stream).await.first() != Some(&CH_CLOSE) {}
+    client
+        .write_sealed(
+            &mut stream,
+            &channel_request(server_chan, b"keepalive@openssh.com"),
+        )
+        .await;
+    client
+        .write_sealed(&mut stream, &global_request(b"keepalive@openssh.com", true))
+        .await;
+    // The global request's REQUEST_FAILURE comes first: no
+    // CHANNEL_FAILURE was sent before it.
+    assert_eq!(client.read_sealed(&mut stream).await, vec![82]);
+}
+
+#[tokio::test]
 async fn global_request_replies_only_when_want_reply() {
     let (addr, host_key) = start_server(Duration::from_secs(30)).await;
     let (mut stream, mut client) = authenticate(addr, &host_key).await;

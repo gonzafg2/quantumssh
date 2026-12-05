@@ -199,7 +199,8 @@ impl ChildIo {
     /// a process the leader left behind could hold the pipes open
     /// indefinitely (#190). With the output pumps aborted, the output
     /// channel closes once the reap task has reported the exit. A PTY's
-    /// master is released here too, which hangs up the session.
+    /// master is released here too, which hangs up the session. The
+    /// server's own close calls it too, once the output is on the wire.
     pub(crate) fn discard_output(&mut self) {
         for pump in &self.output_pumps {
             pump.abort();
