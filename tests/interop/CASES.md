@@ -101,7 +101,8 @@ behaviour that a document of this project states.
 
 - **X11 forwarding.** Without `xauth` the client fails before it sends the
   request, and the gate image does not install `xauth`.
-- **The one-hour re-key** (ADR-0026). No client option shortens the
+- **The one-hour re-key** (ADR-0026), which applies before a channel
+  opens too, as on an `ssh -N` connection. No client option shortens the
   server's timer.
 - **Input that no stock client sends.** That is the fuzz targets'
   (ADR-0060) and the in-process tests'.

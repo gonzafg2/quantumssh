@@ -149,6 +149,16 @@ impl ChannelState {
     const fn may_emit_output(self) -> bool {
         matches!(self, Self::Running | Self::Draining)
     }
+
+    /// The server starts a re-key on a crossed threshold (ADR-0026) in
+    /// every state but `Closed`, where the connection ends in the same
+    /// turn: before the channel opens (`ssh -N` never opens one), while
+    /// it runs or drains, and while we await the client's
+    /// `CHANNEL_CLOSE`. RFC 4253 §9 allows a re-key at any time, and the
+    /// half-duplex gating holds back our replies there as anywhere else.
+    const fn may_rekey(self) -> bool {
+        !matches!(self, Self::Closed)
+    }
 }
 
 /// The driver's accounting for the one channel. Owns nothing on the
@@ -360,17 +370,12 @@ where
         if !session.rekey_active() {
             // (C) Return inbound credit once a batch has been consumed.
             d.replenish_window(session).await?;
-            // (D) Initiate a re-key when a threshold is crossed (ADR-0026).
-            // Include `Draining`: a fast exec can cross the byte/packet
-            // limit during the final flush and become ready to close in
-            // the same turn — checking only `Running`/`Idle` would skip
-            // the re-key and close under the old keys.
-            if session.rekey_due()
-                && matches!(
-                    d.state,
-                    ChannelState::Running | ChannelState::Idle | ChannelState::Draining
-                )
-            {
+            // (D) Initiate a re-key when a threshold is crossed (ADR-0026),
+            // in every state but `Closed`. `Draining` included: a fast exec
+            // can cross the byte/packet limit during the final flush and
+            // become ready to close in the same turn — skipping the re-key
+            // there would close under the old keys.
+            if session.rekey_due() && d.state.may_rekey() {
                 session.begin_rekey().await?;
             }
             // (E) Close sequence only when no re-key is in flight: the
@@ -394,12 +399,10 @@ where
         let consumed_active = !d.consumed_closed;
         let rekey_deadline = session.rekey_deadline();
         // Only arm the idle interval-trigger in states where `begin_rekey`
-        // could actually fire; otherwise a past wake instant would re-arm
-        // every iteration and busy-spin (the timer never advances `last_kex`).
-        let rekey_wake = if matches!(
-            d.state,
-            ChannelState::Running | ChannelState::Idle | ChannelState::Draining
-        ) {
+        // could actually fire, the same test as (D); otherwise a past wake
+        // instant would re-arm every iteration and busy-spin (the timer
+        // never advances `last_kex`).
+        let rekey_wake = if d.state.may_rekey() {
             session.rekey_wake_at()
         } else {
             None

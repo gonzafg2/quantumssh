@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may be able to read or change. The server also refuses a directory on
   such a volume on a trusted file's path.
 
+- The server re-keyed (ADR-0026) only while a channel was open and its
+  command ran, not before the channel opened or while it awaited the
+  client's `CHANNEL_CLOSE` (0.1.0 to 0.4.2). An `ssh -N` connection,
+  which opens no channel, kept its first keys past the hour, and in
+  those two states nothing stopped the 32-bit sequence number, the
+  `chacha20-poly1305@openssh.com` nonce, from wrapping and reusing
+  nonces. Only the authenticated client of that connection could send
+  that many packets. The server now re-keys in every state until the
+  channel is closed, a sequence number never wraps, and a re-key the
+  client stalls until its sequence number runs out is disconnected.
+
 ## [0.4.2] - 2026-12-04
 
 A security release. It fixes the defects that the AI-assisted review of

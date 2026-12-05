@@ -1409,6 +1409,128 @@ async fn packet_threshold_triggers_server_rekey() {
     assert_eq!(exit, Some(0));
 }
 
+/// An `SSH_MSG_IGNORE` carrying `len` bytes of chaff: payload the
+/// re-key byte counters count, in any channel state.
+fn ignore_packet(len: usize) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.put_byte(2); // SSH_MSG_IGNORE
+    w.put_string(&vec![0u8; len]);
+    w.into_bytes()
+}
+
+#[tokio::test]
+async fn byte_threshold_triggers_server_rekey_before_a_channel_opens() {
+    // A connection that opens no channel (`ssh -N`) is re-keyed too
+    // (ADR-0026): chaff crosses the inbound byte threshold before any
+    // CHANNEL_OPEN, and the session then goes on under the new keys.
+    let cipher = "chacha20-poly1305@openssh.com";
+    let (addr, host_key) = start_server_rekey(Duration::from_secs(30), test_rekey(4096)).await;
+    let (mut stream, mut client, session_id, server_id) =
+        authenticate_full(addr, &host_key, cipher).await;
+
+    // 4 × 1105 payload bytes: the fourth crosses 4096.
+    for _ in 0..4 {
+        client.write_sealed(&mut stream, &ignore_packet(1100)).await;
+    }
+    let kexinit = client.read_sealed(&mut stream).await;
+    assert_eq!(
+        kexinit.first(),
+        Some(&kex::SSH_MSG_KEXINIT),
+        "the server must re-key before the channel opens"
+    );
+    client
+        .rekey_as_client(&mut stream, &session_id, &server_id, cipher, Some(kexinit))
+        .await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"echo rekeyed"))
+        .await;
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    assert_eq!(stdout, b"rekeyed\n");
+    assert_eq!(exit, Some(0));
+}
+
+#[tokio::test]
+async fn interval_triggers_server_rekey_before_a_channel_opens() {
+    // An idle connection with no channel, as a stock `ssh -N` holds, is
+    // re-keyed on ADR-0026's interval (shortened here): the timer is
+    // armed before the channel opens, and again after each re-key.
+    let cipher = "chacha20-poly1305@openssh.com";
+    let thresholds = RekeyThresholds {
+        max_bytes: u64::MAX,
+        max_interval: Duration::from_secs(1),
+        max_packets: u32::MAX,
+        completion_deadline: Duration::from_secs(5),
+    };
+    let (addr, host_key) = start_server_rekey(Duration::from_secs(30), thresholds).await;
+    let (mut stream, mut client, session_id, server_id) =
+        authenticate_full(addr, &host_key, cipher).await;
+
+    // The client sends nothing; the server's timer starts each re-key.
+    for _ in 0..2 {
+        let kexinit = client.read_sealed(&mut stream).await;
+        assert_eq!(
+            kexinit.first(),
+            Some(&kex::SSH_MSG_KEXINIT),
+            "the interval must start a re-key before the channel opens"
+        );
+        client
+            .rekey_as_client(&mut stream, &session_id, &server_id, cipher, Some(kexinit))
+            .await;
+    }
+    // Both directions run under the latest keys.
+    client
+        .write_sealed(&mut stream, &global_request(b"keepalive@openssh.com", true))
+        .await;
+    assert_eq!(client.read_sealed(&mut stream).await, vec![82]);
+}
+
+#[tokio::test]
+async fn byte_threshold_triggers_server_rekey_while_awaiting_the_client_close() {
+    // After the server's CHANNEL_CLOSE and before the client's, the
+    // connection still carries packets: crossing a threshold there
+    // re-keys it too, and the client's CLOSE then ends it cleanly.
+    let cipher = "chacha20-poly1305@openssh.com";
+    let (addr, host_key) = start_server_rekey(Duration::from_secs(30), test_rekey(4096)).await;
+    let (mut stream, mut client, session_id, server_id) =
+        authenticate_full(addr, &host_key, cipher).await;
+
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let server_chan = expect_open_confirmation(&mut client, &mut stream).await;
+    client
+        .write_sealed(&mut stream, &channel_exec(server_chan, b"echo done"))
+        .await;
+    // `collect_session` stops at the server's CHANNEL_CLOSE; ours waits.
+    let (stdout, _stderr, exit) = collect_session(&mut client, &mut stream, server_chan).await;
+    assert_eq!(stdout, b"done\n");
+    assert_eq!(exit, Some(0));
+
+    for _ in 0..4 {
+        client.write_sealed(&mut stream, &ignore_packet(1100)).await;
+    }
+    let kexinit = client.read_sealed(&mut stream).await;
+    assert_eq!(
+        kexinit.first(),
+        Some(&kex::SSH_MSG_KEXINIT),
+        "the server must re-key while it awaits the client's CHANNEL_CLOSE"
+    );
+    client
+        .rekey_as_client(&mut stream, &session_id, &server_id, cipher, Some(kexinit))
+        .await;
+
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_CLOSE, server_chan))
+        .await;
+    let mut rest = Vec::new();
+    timeout(TEST_BUDGET, stream.read_to_end(&mut rest))
+        .await
+        .expect("close within budget")
+        .expect("read");
+    assert!(rest.is_empty(), "a clean close sends nothing more");
+}
+
 #[tokio::test]
 async fn two_connections_are_served_concurrently() {
     let (addr, host_key) = start_server(TEST_BUDGET).await;
