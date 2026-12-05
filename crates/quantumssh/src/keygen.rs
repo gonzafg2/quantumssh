@@ -189,18 +189,6 @@ fn write_pair<'a>(
         message: format!("{}: cannot stat: {e}", private.path.display()),
         key_written: false,
     })?;
-    // On a macOS volume that ignores ownership, the owner read back is not
-    // enforced, so it does not say who else can read the file (ADR-0095).
-    if owners_ignored {
-        return Err(Failure {
-            message: format!(
-                "{}: {IGNORES_OWNERSHIP}: another user could read or change a key there; \
-                 no key was written",
-                private.path.display()
-            ),
-            key_written: false,
-        });
-    }
     let euid = rustix::process::geteuid().as_raw();
     let violation = secret_mode_violation(mode).or_else(|| {
         (owner != euid).then(|| format!("owned by uid {owner}, not uid {euid}, which runs keygen"))
@@ -211,6 +199,20 @@ fn write_pair<'a>(
                 "{}: {violation}, read back after keygen set mode 0600: another user could \
                  read or change a key there, and the filesystem may not keep file modes or owners, \
                  as vfat does not, or NFS when it squashes root or cannot map ids; \
+                 no key was written",
+                private.path.display()
+            ),
+            key_written: false,
+        });
+    }
+    // On a macOS volume that ignores ownership, the owner read back is not
+    // enforced, so it does not say who else can read the file. After the
+    // mode and owner predicates, so a file that fails one keeps its
+    // message (ADR-0095 §4).
+    if owners_ignored {
+        return Err(Failure {
+            message: format!(
+                "{}: {IGNORES_OWNERSHIP}: another user could read or change a key there; \
                  no key was written",
                 private.path.display()
             ),
@@ -378,6 +380,13 @@ mod tests {
             ),
             ("owner", 0o700, euid + 1, false, "owned by uid"),
             ("volume", 0o600, euid, true, IGNORES_OWNERSHIP),
+            (
+                "mode-on-volume",
+                0o644,
+                euid,
+                true,
+                "group/world-readable private key (mode 0644)",
+            ),
         ] {
             let dir = tree(&format!("unkept-{name}"));
             let err = run(
