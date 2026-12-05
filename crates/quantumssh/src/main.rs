@@ -684,7 +684,6 @@ fn launcher_main(resolved: &Resolved, config_file: &str) -> ExitCode {
         }
     };
     let options = runtime::Options {
-        listener,
         server_args: std::env::args_os().skip(1).collect(),
         service_uid: checked.service.0,
         service_gid: checked.service.1,
@@ -696,7 +695,7 @@ fn launcher_main(resolved: &Resolved, config_file: &str) -> ExitCode {
             Notice::Stopping(drain) => notify::notify(&notify::stopping(drain)),
         }),
     };
-    if runtime::run(options) == 0 {
+    if runtime::run(listener, options) == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -775,8 +774,8 @@ async fn run(
         #[cfg(target_os = "linux")]
         match account_mode::credentials(entries, resolved.trusted_user_ca_keys_path.is_some()) {
             Ok(mode) => Credentials::Accounts(Arc::new(mode)),
-            Err(detail) => {
-                config_error("invalid_authorized_keys", &detail, &config_file);
+            Err((class, detail)) => {
+                config_error(class, &detail, &config_file);
                 return ExitCode::FAILURE;
             }
         }

@@ -63,8 +63,6 @@ pub enum Notice {
 /// What the binary hands the launcher once its startup checks pass
 /// (ADR-0066 §1).
 pub struct Options {
-    /// `server.listen`, bound as root.
-    pub listener: std::net::TcpListener,
     /// The binary's own arguments, passed on to the server.
     pub server_args: Vec<OsString>,
     /// The service account the server runs as.
@@ -91,13 +89,16 @@ struct LiveSession {
 
 /// Runs the launcher until the server exits, and returns the process's
 /// exit status (ADR-0066 §5).
+///
+/// `listener` is `server.listen`, bound as root. It goes to the server,
+/// and the launcher keeps no copy of it (ADR-0066 §2).
 #[must_use]
-pub fn run(options: Options) -> i32 {
+pub fn run(listener: std::net::TcpListener, options: Options) -> i32 {
     match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     {
-        Ok(runtime) => runtime.block_on(serve(options)),
+        Ok(runtime) => runtime.block_on(serve(listener, options)),
         Err(e) => {
             error!(error = %e, "launcher runtime failed to start");
             1
@@ -105,7 +106,7 @@ pub fn run(options: Options) -> i32 {
     }
 }
 
-async fn serve(options: Options) -> i32 {
+async fn serve(listener: std::net::TcpListener, options: Options) -> i32 {
     // The handlers exist before the server does, so no stop request is
     // lost (ADR-0066 §4).
     let (Ok(mut term), Ok(mut int)) = (
@@ -115,7 +116,7 @@ async fn serve(options: Options) -> i32 {
         error!("launcher cannot install its signal handlers");
         return 1;
     };
-    let (mut server, socket) = match start_server(&options) {
+    let (mut server, socket) = match start_server(&options, listener) {
         Ok(started) => started,
         Err(e) => {
             error!(error = %e, "launcher cannot start the network server");
@@ -390,11 +391,15 @@ impl Launcher {
     }
 }
 
-/// `SIGKILL` to the leader's process group and to the leader. Called only
-/// while the leader is unreaped, so neither ID can have been reused.
+/// `SIGKILL` to the leader, then to its process group. Called only while
+/// the leader is unreaped, so neither ID can have been reused. The leader
+/// goes first: a helper not yet past its `setsid` has no group to signal,
+/// and, killed before the group, it cannot make the group and fork into it
+/// in between. Once a fatal signal is pending, the kernel refuses its
+/// fork (`copy_process`).
 fn kill_group(pid: Pid) {
-    let _ = rustix::process::kill_process_group(pid, Signal::KILL);
     let _ = rustix::process::kill_process(pid, Signal::KILL);
+    let _ = rustix::process::kill_process_group(pid, Signal::KILL);
 }
 
 fn exit_of(status: ExitStatus) -> Exit {
@@ -460,8 +465,12 @@ fn spawn_on_pty(
 
 /// ADR-0066 §2: the socket pair, then the server as the service account,
 /// with its end as stdin, a cleared environment and its own process group;
-/// then `listener` with the listening socket.
-fn start_server(options: &Options) -> io::Result<(Child, AsyncFd<OwnedFd>)> {
+/// then `listener` with the listening socket, whose copy here closes once
+/// sent.
+fn start_server(
+    options: &Options,
+    listener: std::net::TcpListener,
+) -> io::Result<(Child, AsyncFd<OwnedFd>)> {
     let (ours, theirs) = rustix::net::socketpair(
         AddressFamily::UNIX,
         SocketType::SEQPACKET,
@@ -482,9 +491,10 @@ fn start_server(options: &Options) -> io::Result<(Child, AsyncFd<OwnedFd>)> {
     rustix::net::sendmsg(
         &ours,
         &[IoSlice::new(&encode_reply(&Reply::Listener))],
-        &mut ancillary(&[options.listener.as_fd()]).buffer(),
+        &mut ancillary(&[listener.as_fd()]).buffer(),
         SendFlags::NOSIGNAL,
     )?;
+    drop(listener);
     rustix::io::ioctl_fionbio(&ours, true)?;
     // ponytail: the deprecated constructor, sound as in `exec.rs`: the
     // socket is moved in and never duplicated or closed underneath it.
