@@ -210,9 +210,11 @@ pub struct RekeyThresholds {
     /// Re-key when either direction reaches this many packets since the
     /// last exchange (RFC 4253 §9 recommends 2^32). This is the nonce
     /// backstop: the `ChaCha20` nonce IS the u32 sequence number, so a
-    /// wrap would reuse a nonce — the packet trigger makes that
-    /// impossible by construction instead of relying on the byte
-    /// trigger firing first.
+    /// wrap would reuse a nonce — the packet trigger re-keys before one
+    /// in every channel state, instead of relying on the byte trigger
+    /// firing first. The transport also never wraps a sequence number:
+    /// it refuses a packet whose number has no successor, and
+    /// disconnects a peer that stalls a re-key that long.
     pub max_packets: u32,
     /// A started re-key must finish within this budget, else disconnect.
     pub completion_deadline: Duration,
@@ -949,6 +951,7 @@ where
         }
         let len4: [u8; 4] = self.stage.inbuf[..4].try_into().expect("4 bytes present");
         let seqnr = self.seq_rx;
+        let next = next_seqnr(seqnr)?;
         let body_len = frame_body_len(&self.stage.rx, seqnr, len4)?;
         let total = 4 + body_len;
         // 2. Ensure the whole frame is buffered (bounded: total ≤ 4 + MAX_PACKET).
@@ -959,7 +962,7 @@ where
         //    buffered for the next call.
         let mut frame: Vec<u8> = self.stage.inbuf.drain(..total).collect();
         let payload = open_frame(&mut self.stage.rx, seqnr, len4, &mut frame[4..])?;
-        self.seq_rx = self.seq_rx.wrapping_add(1);
+        self.seq_rx = next;
         // Re-key accounting (ADR-0026): inbound payload bytes under this key.
         self.stage.rekey.bytes_rx = self
             .stage
@@ -1147,8 +1150,17 @@ where
             }
             // We've sent our KEXINIT but the peer hasn't yet; it may still
             // send channel data (RFC 4253 §9: we MAY receive higher-layer
-            // messages until we send NEWKEYS). Hand it to the channel layer.
+            // messages until we send NEWKEYS). Hand it to the channel layer
+            // — until the peer's next packet would have no sequence number
+            // to take: a re-key cannot start while this one is pending, so
+            // a peer that stalls it that long is disconnected, as at the
+            // deadline, before its counter could wrap.
             (phase @ RekeyPhase::SentKexInit { .. }, _) => {
+                if next_seqnr(self.seq_rx).is_err() {
+                    return Err(self
+                        .rekey_reject(Rejection::kex_failed("rekey-sequence-exhausted"))
+                        .await);
+                }
                 self.stage.rekey.phase = phase;
                 Ok(RekeyStep::PassToChannel)
             }
@@ -1415,6 +1427,17 @@ fn rekey_due(
         || elapsed >= t.max_interval
 }
 
+/// The sequence number after `seqnr` (RFC 4253 §6.4), taken before a
+/// packet is sent or accepted under `seqnr`. It never wraps: the
+/// `ChaCha20` nonce IS the u32 sequence number, so a wrap would reuse
+/// one. A packet whose number has no successor is refused instead, and
+/// the connection ends; `u32::MAX` is never used.
+fn next_seqnr(seqnr: u32) -> Result<u32, TransportError> {
+    seqnr
+        .checked_add(1)
+        .ok_or_else(|| TransportError::Io("sequence number exhausted".into()))
+}
+
 /// Validates the sealed length field and returns the body length (body
 /// plus tag), the bound applied **before** any body is allocated or
 /// read. Shared by [`Expect::read_sealed`] (`read_exact`) and
@@ -1450,6 +1473,7 @@ where
     /// Reads one plaintext packet, validating the declared length
     /// against the hard cap **before** the body is allocated or read.
     async fn read_plain(&mut self) -> Result<Vec<u8>, TransportError> {
+        let next = next_seqnr(self.seq_rx)?;
         let mut len_bytes = [0u8; 4];
         self.stream
             .read_exact(&mut len_bytes)
@@ -1466,19 +1490,20 @@ where
         let payload = wire::decode_packet_body(&body)
             .map_err(|_| TransportError::Rejected("malformed-packet"))?
             .to_vec();
-        self.seq_rx = self.seq_rx.wrapping_add(1);
+        self.seq_rx = next;
         Ok(payload)
     }
 
     /// Writes one plaintext packet around `payload`.
     async fn write_plain(&mut self, payload: &[u8]) -> Result<(), TransportError> {
+        let next = next_seqnr(self.seq_tx)?;
         let packet = wire::encode_packet(payload)
             .map_err(|e| TransportError::Io(format!("packet encode failed: {e}")))?;
         self.stream
             .write_all(&packet)
             .await
             .map_err(|e| TransportError::Io(format!("packet write failed: {e}")))?;
-        self.seq_tx = self.seq_tx.wrapping_add(1);
+        self.seq_tx = next;
         Ok(())
     }
 
@@ -1609,6 +1634,7 @@ where
             .await
             .map_err(|e| TransportError::Io(format!("packet read failed: {e}")))?;
         let seqnr = self.seq_rx;
+        let next = next_seqnr(seqnr)?;
         let body_len = frame_body_len(self.stage.rx(), seqnr, length_bytes)?;
         let mut body = vec![0u8; body_len];
         self.stream
@@ -1616,7 +1642,7 @@ where
             .await
             .map_err(|e| TransportError::Io(format!("packet read failed: {e}")))?;
         let payload = open_frame(self.stage.rx(), seqnr, length_bytes, &mut body)?;
-        self.seq_rx = self.seq_rx.wrapping_add(1);
+        self.seq_rx = next;
         Ok(payload)
     }
 }
@@ -1629,6 +1655,7 @@ where
     /// Seals and writes one packet.
     async fn write_sealed(&mut self, payload: &[u8]) -> Result<(), TransportError> {
         let seqnr = self.seq_tx;
+        let next = next_seqnr(seqnr)?;
         let packet = self
             .stage
             .tx()
@@ -1638,7 +1665,7 @@ where
             .write_all(&packet)
             .await
             .map_err(|e| TransportError::Io(format!("packet write failed: {e}")))?;
-        self.seq_tx = self.seq_tx.wrapping_add(1);
+        self.seq_tx = next;
         Ok(())
     }
 
@@ -1689,8 +1716,160 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{RekeyThresholds, rekey_due};
+    use super::{
+        Expect, RekeyPhase, RekeyState, RekeyStep, RekeyThresholds, ServiceRequest, Session,
+        TransportError, rekey_due,
+    };
+    use crate::auth::Authenticated;
+    use crate::cipher::PacketCipher;
+    use crate::host_key::HostKey;
+    use crate::wire::Reader;
+    use std::sync::Arc;
     use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+    use tokio::time::Instant;
+    use zeroize::Zeroizing;
+
+    const CHACHA: &str = "chacha20-poly1305@openssh.com";
+
+    /// One direction's cipher: both ends of it build the same one. The 64
+    /// key bytes run up from `first`, as `cipher.rs`'s tests build theirs,
+    /// so the two directions' keys differ.
+    fn chacha(first: u8) -> PacketCipher {
+        let key: Vec<u8> = (first..first + 64).collect();
+        PacketCipher::new(CHACHA, &key, &[]).expect("cipher")
+    }
+
+    /// Reads one frame the machine sealed under `seqnr` and opens it.
+    async fn read_frame(peer: &mut DuplexStream, rx: &mut PacketCipher, seqnr: u32) -> Vec<u8> {
+        let mut length_bytes = [0u8; 4];
+        peer.read_exact(&mut length_bytes).await.expect("length");
+        let mut body = vec![0u8; rx.body_len(seqnr, length_bytes).expect("body length")];
+        peer.read_exact(&mut body).await.expect("body");
+        rx.open(seqnr, length_bytes, &mut body)
+            .expect("authentic frame")
+    }
+
+    /// The channel phase, with a server-initiated re-key pending (our
+    /// KEXINIT sent, the peer's not yet received) and the receive
+    /// counter at `seq_rx`.
+    fn session_awaiting_kexinit(
+        stream: DuplexStream,
+        seq_rx: u32,
+    ) -> Expect<DuplexStream, Session> {
+        Expect {
+            stream,
+            seq_tx: 0,
+            seq_rx,
+            stage: Session {
+                rx: chacha(1),
+                tx: chacha(2),
+                authenticated: Authenticated {
+                    fingerprint: "SHA256:test".to_string(),
+                    certificate: None,
+                    pty_permitted: false,
+                    account: None,
+                },
+                inbuf: Vec::new(),
+                host_key: Arc::new(HostKey::from_seeds(&[11u8; 64])),
+                client_id: b"SSH-2.0-test".to_vec(),
+                session_id: Zeroizing::new([0u8; 32]),
+                rekey: RekeyState {
+                    bytes_rx: 0,
+                    bytes_tx: 0,
+                    last_kex: Instant::now(),
+                    started: Instant::now(),
+                    initiator: "server",
+                    trigger: "packets",
+                    thresholds: RekeyThresholds::bsi_defaults(Duration::from_secs(30)),
+                    phase: RekeyPhase::SentKexInit { i_s: Vec::new() },
+                },
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn sequence_numbers_never_wrap() {
+        // The ChaCha20 nonce is the u32 sequence number: a counter that
+        // wrapped to 0 would reuse every nonce of the key. The last
+        // number with a successor is used, then each direction refuses
+        // its next packet and keeps its counter.
+        let (stream, mut peer) = tokio::io::duplex(4096);
+        let mut machine = Expect {
+            stream,
+            seq_tx: u32::MAX - 1,
+            seq_rx: u32::MAX - 1,
+            stage: ServiceRequest {
+                rx: chacha(1),
+                tx: chacha(2),
+                session_id: Zeroizing::new([0u8; 32]),
+                client_id: Vec::new(),
+            },
+        };
+
+        let mut peer_tx = chacha(1);
+        let frame = peer_tx.seal(u32::MAX - 1, &[2]).expect("seal");
+        peer.write_all(&frame).await.expect("write");
+        assert_eq!(machine.read_sealed().await.expect("accepted"), vec![2]);
+        assert_eq!(machine.seq_rx, u32::MAX);
+        let frame = peer_tx.seal(u32::MAX, &[2]).expect("seal");
+        peer.write_all(&frame).await.expect("write");
+        assert!(matches!(
+            machine.read_sealed().await,
+            Err(TransportError::Io(_))
+        ));
+        assert_eq!(
+            machine.seq_rx,
+            u32::MAX,
+            "the receive counter must not wrap"
+        );
+
+        machine.write_sealed(&[2]).await.expect("sent");
+        assert_eq!(machine.seq_tx, u32::MAX);
+        assert!(matches!(
+            machine.write_sealed(&[2]).await,
+            Err(TransportError::Io(_))
+        ));
+        assert_eq!(machine.seq_tx, u32::MAX, "the send counter must not wrap");
+        drop(machine);
+        let mut peer_rx = chacha(2);
+        assert_eq!(
+            read_frame(&mut peer, &mut peer_rx, u32::MAX - 1).await,
+            vec![2]
+        );
+        let mut rest = Vec::new();
+        peer.read_to_end(&mut rest).await.expect("read");
+        assert!(rest.is_empty(), "the refused packet must not be sent");
+    }
+
+    #[tokio::test]
+    async fn a_stalled_rekey_is_disconnected_before_the_sequence_number_runs_out() {
+        // While our re-key waits for the peer's KEXINIT, the peer may
+        // still send channel messages, and no other re-key can start.
+        let (stream, _peer) = tokio::io::duplex(4096);
+        let mut machine = session_awaiting_kexinit(stream, u32::MAX - 1);
+        assert!(matches!(
+            machine.step_rekey(&[2]).await,
+            Ok(RekeyStep::PassToChannel)
+        ));
+
+        // Once the peer's next packet would take the last number, the
+        // re-key fails as at its deadline (`kex.failed`, code 3).
+        let (stream, mut peer) = tokio::io::duplex(4096);
+        let mut machine = session_awaiting_kexinit(stream, u32::MAX);
+        assert!(matches!(
+            machine.step_rekey(&[2]).await,
+            Err(TransportError::Rejected("rekey-sequence-exhausted"))
+        ));
+        drop(machine);
+        let disconnect = read_frame(&mut peer, &mut chacha(2), 0).await;
+        let mut r = Reader::new(&disconnect);
+        assert_eq!(r.byte().unwrap(), crate::kex::SSH_MSG_DISCONNECT);
+        assert_eq!(
+            r.uint32().unwrap(),
+            crate::kex::DISCONNECT_KEY_EXCHANGE_FAILED
+        );
+    }
 
     #[test]
     fn rekey_due_thresholds() {
