@@ -195,11 +195,15 @@ the following:
   filesystem that does not keep file modes or owners, such as vfat or an
   NFS export that squashes root. It then leaves no file
   ([ADR-0091](adr/0091-keygen-refuses-a-private-file-another-user-could-read.md)).
-  It sees only what the filesystem reports: on a filesystem that reports
-  a safe mode without enforcing it, such as a macOS volume that ignores
-  ownership or cifs mounted with `noperm`, or under an extended ACL that
-  grants read access, neither `keygen` nor the server can tell. Keep the
-  key on a local filesystem that enforces modes.
+  On macOS, it and the server also refuse a file on a volume that
+  ignores ownership, which `mount` lists as `noowners`, as external
+  disks and disk images often are
+  ([ADR-0095](adr/0095-refuse-a-trusted-file-or-private-key-on-a-macos-volume-that-ignores-ownership.md)).
+  Otherwise it sees only what the filesystem reports: on a filesystem
+  that reports a safe mode without enforcing it, such as cifs mounted
+  with `noperm`, or under an extended ACL that grants read access,
+  neither `keygen` nor the server can tell. Keep the key on a local
+  filesystem that enforces modes.
 
 `ssh-keygen -t mldsa44-ed25519 -N "" -f <path>` from OpenSSH 10.6 or
 later writes the same format and remains an alternative; §10 lists

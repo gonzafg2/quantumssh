@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- On macOS, `quantumssh keygen` and the server now refuse a file on a
+  volume that ignores ownership, which `mount` lists as `noowners`, as
+  external disks and disk images often are
+  ([ADR-0095](docs/adr/0095-refuse-a-trusted-file-or-private-key-on-a-macos-volume-that-ignores-ownership.md)).
+  On such a volume `stat` reports an owner the system does not enforce,
+  so `keygen`'s read-back of the private file
+  ([ADR-0091](docs/adr/0091-keygen-refuses-a-private-file-another-user-could-read.md))
+  and the StrictModes check passed files there that another local user
+  may be able to read or change. The server also refuses a directory on
+  such a volume on a trusted file's path.
+
 ## [0.4.2] - 2026-12-04
 
 A security release. It fixes the defects that the AI-assisted review of

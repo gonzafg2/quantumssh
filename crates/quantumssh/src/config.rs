@@ -356,6 +356,37 @@ pub fn secret_mode_violation(mode: u32) -> Option<String> {
     file_violation(mode, 0, 0, TrustedClass::Secret)
 }
 
+/// What the `StrictModes` check and `keygen` say of a file or directory on
+/// a volume that ignores ownership (ADR-0095).
+pub const IGNORES_OWNERSHIP: &str =
+    "on a volume that ignores ownership (MNT_IGNORE_OWNERSHIP), which does not enforce owners";
+
+/// `MNT_IGNORE_OWNERSHIP` in macOS's `<sys/mount.h>`: "VFS will ignore
+/// ownership information on filesystem objects". rustix does not export it.
+#[cfg(target_os = "macos")]
+const MNT_IGNORE_OWNERSHIP: u32 = 0x0020_0000;
+
+/// The volume predicate (ADR-0095), pure so it is testable: whether a
+/// volume's `statfs` flags say it ignores ownership. On such a volume
+/// `stat` reports to any user but root the caller, or the user who
+/// attached the disk image, as every file's owner, not the owner stored
+/// on the volume (hdiutil(1), "PERMISSIONS VS. OWNERS"), so the owner
+/// predicates cannot tell who else can read or change a file there.
+#[cfg(target_os = "macos")]
+pub const fn ignores_ownership(flags: u32) -> bool {
+    flags & MNT_IGNORE_OWNERSHIP != 0
+}
+
+/// [`ignores_ownership`] for the volume that holds `path`.
+#[cfg(target_os = "macos")]
+fn volume_ignores_ownership(path: &Path) -> Result<bool, ConfigError> {
+    rustix::fs::statfs(path)
+        .map(|st| ignores_ownership(st.f_flags))
+        .map_err(|e| {
+            ConfigError::FileUnavailable(format!("{}: cannot statfs: {e}", path.display()))
+        })
+}
+
 /// The full `StrictModes` check (ADR-0029): canonicalise first — a
 /// lexical walk over a symlink's ancestors would check the wrong
 /// directories — then apply the file predicates to the canonical file
@@ -388,11 +419,21 @@ pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, C
             canon.display()
         )));
     }
+    // On a volume that ignores ownership, the owner the predicates above
+    // read is not enforced (ADR-0095).
+    #[cfg(target_os = "macos")]
+    if volume_ignores_ownership(&canon)? {
+        return Err(ConfigError::InsecurePermissions(format!(
+            "{}: {IGNORES_OWNERSHIP}",
+            canon.display()
+        )));
+    }
     check_directories(path, &canon, process_uid)?;
     Ok(canon)
 }
 
-/// Applies [`directory_violation`] for `uid` to every ancestor of the
+/// Applies [`directory_violation`] for `uid`, and on macOS the volume
+/// predicate (ADR-0095), to every ancestor of the
 /// canonical path `canon` (ADR-0029, ADR-0092 §1), then to every
 /// directory that resolving `given` goes through ([`lookup_dirs`],
 /// ADR-0092 §2). Also `keygen`'s check of the directories above the one
@@ -400,13 +441,21 @@ pub fn check_trusted_file(path: &Path, class: TrustedClass) -> Result<PathBuf, C
 pub fn check_directories(given: &Path, canon: &Path, uid: u32) -> Result<(), ConfigError> {
     let check = |path: &Path, dir: &Path| {
         let st = stat_or_unavailable(dir)?;
-        directory_violation(mode_of(&st), st.st_uid, uid).map_or(Ok(()), |violation| {
+        let refused = |violation: &str| {
             Err(ConfigError::InsecurePermissions(format!(
                 "{}: ancestor directory {} is {violation}",
                 path.display(),
                 dir.display()
             )))
-        })
+        };
+        if let Some(violation) = directory_violation(mode_of(&st), st.st_uid, uid) {
+            return refused(&violation);
+        }
+        #[cfg(target_os = "macos")]
+        if volume_ignores_ownership(dir)? {
+            return refused(IGNORES_OWNERSHIP);
+        }
+        Ok(())
     };
     for dir in canon.ancestors().skip(1) {
         check(canon, dir)?;
@@ -865,6 +914,20 @@ accept_burst = 5
         for mode in [0o600, 0o400, 0o700] {
             assert_eq!(secret_mode_violation(mode), None, "{mode:04o}");
         }
+    }
+
+    /// ADR-0095: the `MNT_IGNORE_OWNERSHIP` bit, alone or with others,
+    /// refuses a volume, and no other bit does.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_the_ignore_ownership_flag_refuses_a_volume() {
+        for bit in 0..u32::BITS {
+            let flag = 1 << bit;
+            assert_eq!(ignores_ownership(flag), flag == 0x0020_0000, "{flag:#010x}");
+        }
+        assert!(ignores_ownership(u32::MAX));
+        assert!(!ignores_ownership(!MNT_IGNORE_OWNERSHIP));
+        assert!(!ignores_ownership(0));
     }
 
     // ---- end-to-end walk over the real filesystem ----
