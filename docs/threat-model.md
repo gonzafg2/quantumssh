@@ -1676,10 +1676,25 @@ operators must account for. The principal items, by category, are:
 - **Cryptographic primitives might be broken** (ML-KEM, X25519,
   Ed25519, AES-GCM, ChaCha20-Poly1305, SHA-2 family). The hybrid
   posture means *both* asymmetric primitives must fall for the
-  asymmetric handshake to fail; the symmetric primitives are
+  asymmetric handshake to fail, against an adversary without a CRQC
+  (the next entry covers one with it); the symmetric primitives are
   conservative and well-studied. The project commits to following
   NIST and IETF guidance on primitive deprecation and to surfacing
   upgrades as RFCs.
+- **Quantum resistance rests on one family, module lattices.**
+  Against an adversary with a CRQC the classical halves add nothing.
+  The key exchange then stands on ML-KEM-768 and host authentication
+  on ML-DSA-44. Both are built on module lattices over the ring
+  Z[x]/(x^256 + 1). ML-KEM-768 is the middle of its standard's three
+  parameter sets, at NIST category 3, and ML-DSA-44 the lowest of
+  three, at category 2 (§8.7 states the gap to CNSA 2.0 for the key
+  exchange). The profile has no second post-quantum family. For that
+  adversary, or for one who breaks the classical halves by other
+  means, a practical attack on module lattices at those sizes is a
+  failure the hybrid posture does not cover. For the key exchange it
+  would be retroactive: it reaches every session recorded until the
+  key exchange is replaced. §8.10 holds a dated reading of the
+  published results and restates the events the project watches.
 - **Classical signatures against a future CRQC** (§6.1). If a
   cryptographically relevant quantum computer arrives before the
   project migrates to post-quantum signatures, the exposure splits
@@ -1843,6 +1858,157 @@ retroactive-exposure decision tree, the supersession mechanics, and the
 dynamic definition of "legacy" — is
 [RFC-0007](rfcs/0007-cryptographic-primitive-migration-procedure.md).
 
+**Position as of 2026-12-05.** This entry covers two publications and
+cites only what its author could read at the source (§9). It records
+a reading and restates the events the project already watches. It
+decides nothing: the commitment above stands, and a new trigger or a
+change to the profile takes an RFC.
+[#380](https://github.com/gonzafg2/quantumssh/issues/380) tracks the
+review of the posture against the same announcements.
+
+*The November 2026 lattice papers.* On 2026-11-30 Anthropic published
+four papers on lattice problems with a Lean 4 formalization of their
+results. The repository states that the results "were discovered by
+an internal research Claude model" and marks itself a research
+artifact that is not maintained. Three of the papers relate the
+hardness of lattice problems to one another and are not attacks. The
+first, *Galactic quasi-polynomial quantum algorithms for integral and
+module lattices*, states this:
+
+- Quantum algorithms approximate SVP, SIVP and CVP on module lattices
+  over the rings Z[x]/(x^n + 1), n a power of two, and solve random
+  instances of search Module-LWE with short secret and error "for
+  suitable moduli of polynomial size". The bounds are
+  quasi-polynomial in n if and only if the module rank is at most
+  polylogarithmic in n. ML-KEM and ML-DSA use that ring, with
+  n = 256 and a small fixed rank.
+- The Module-LWE results hold "for all sufficiently large n". The
+  standards fix n = 256. The paper reaches them through families of
+  parameters that extend each parameter set to growing n and "are
+  not part of the standards", and its hypotheses exclude ratios of
+  error to modulus of n^(-1/2) and above.
+- It calls the algorithms galactic, "asymptotically fast but too
+  slow for inputs of realistic size", and "not practical for the
+  parameter sets of cryptographic standards". Its lower bound for
+  its own algorithm is general: for module rank k it samples on
+  lattices of rank above n^(52k²). It prints 2^10400 for ML-KEM-512.
+  The bound grows with the rank, ML-KEM-768 has a higher rank than
+  ML-KEM-512, and the paper prints no figure for it.
+- For the three ML-DSA parameter sets it says that a term of the
+  probability bound in its theorem exceeds 1, so the theorem
+  guarantees nothing for them as they stand, and that "The
+  Module-SIS parameters of ML-DSA are not treated".
+- For lattices without a module structure its bounds "give no
+  sub-exponential bound for LWE and SIS". The rings of NTRU-HPS,
+  NTRU-HRSS and NTRU Prime "are not of the form R", the ring it
+  treats.
+- Its related work cites other 2026 results on the same problems,
+  among them classical algorithms with running time
+  2^O(n / log log n) for Module-LWE and Module-SIS at fixed rank,
+  and the withdrawal of the Hawk signature scheme after an attack
+  that "uses the module structure". The author of this entry has not
+  read those works.
+
+What follows under RFC-0007 differs for the two uses of the family.
+
+- *Key exchange.* It is in the retroactive class. That class has no
+  emergency path, because it has no gate to void. Its tree starts
+  when NIST or the IETF deprecates the primitive or standardises a
+  replacement, and neither has happened in what the author has read.
+  RFC-0007 names no trigger for a published result that weakens a
+  retroactive-class primitive while its guidance stands. For traffic
+  recorded today the question is whether ML-KEM-768 falls within the
+  lifetime of the recorded data (§5.2.1), not whether it is broken
+  now. The paper gives no ground to say that it will: by its own
+  account its algorithms are not practical against any standard
+  parameter set. It gives no ground to say that it cannot: its bound
+  describes these algorithms as analysed, not later ones that use
+  the same structure.
+- *Host authentication.* It is in the live-only class. Its emergency
+  path needs a primitive that is "practically broken now", and by
+  the paper's account ML-DSA-44 is not.
+
+*The joint statement of 2026-12-05.* Anthropic and OpenAI stated that
+their researchers "found weaknesses in some of the cryptography that
+protects the internet", weaknesses that "are in the underlying
+mathematics". The statement names no algorithm and publishes no
+method. It says the findings "do not affect NIST's post-quantum
+standards", which "rely on different math principles that do not
+share the same weaknesses", that they are not an immediate threat to
+the public, and that they are unrelated to the lattice papers. The
+author cannot tell from it which primitive is concerned. If it is a
+classical public-key one, three things follow for this project:
+
+- User authentication is classical only (§7).
+- The key exchange and host authentication would stand on their
+  post-quantum halves alone, with no quantum computer involved. That
+  is the dependence on module lattices that §7 describes, reached by
+  another road.
+- The project signs its releases with an Ed25519 key
+  (`SECURITY.md`, §6.4).
+
+*Not read for this entry.* The joint statement links two documents
+of the United States government, an announcement by the NSA and a
+joint statement published by CISA. The author of this entry could
+not open either, nor any assessment of the lattice papers by another
+body. #380 summarises the second. This entry is revised once they
+have been read against the list below.
+
+**What the project already watches.** These are the events that
+RFC-0007 and the June 2026 headroom review
+([#42](https://github.com/gonzafg2/quantumssh/issues/42)) name. This
+list restates them and adds none. None changes the profile from this
+document: each one starts an RFC, and a key-exchange change has no
+adoption gate, because its exposure is retroactive.
+
+1. **NIST or the IETF deprecates a primitive this server uses, or
+   standardises a replacement** (RFC-0007). That starts the decision
+   tree.
+2. **A non-lattice key exchange.** #42: "FIPS-HQC final + a
+   registered SSH hybrid name → re-evaluate the single-KEX posture."
+   HQC is code-based. In June 2026 its draft FIPS was not published
+   and no SSH draft used it.
+3. **A structural result on one lattice family.** #42 deferred
+   `sntrup761x25519-sha512` because NTRU Prime is still a lattice
+   scheme and a second key exchange doubles the negotiation surface
+   before authentication, with this "Trigger to revisit: published
+   structural cryptanalysis affecting ML-KEM but not NTRU Prime (or
+   vice versa)." The first paper has that shape in the asymptotic
+   sense only: it reaches the ring of ML-KEM and not NTRU Prime's.
+   #42 does not say whether an asymptotic result counts. #42 is
+   closed, and the revisit has not been started.
+4. **A higher parameter set.** #42 found nothing to do: the only
+   registered SSH hybrid with ML-KEM-1024 was
+   `mlkem1024nistp384-sha384`, which
+   [ADR-0021](adr/0021-phase-1-negotiation-profile.md) left out, and
+   the draft's ML-DSA-87 composite is `ssh-mldsa87-p384`, whose ECDSA
+   half is on the zero-legacy floor
+   ([RFC-0012](rfcs/0012-composite-host-key-cutover.md)). That is
+   the state those records give, not checked again for this entry.
+   A higher set is larger, not different: it widens the margin
+   against the same family.
+
+A second key exchange offered next to ML-KEM would not hedge the
+sessions of a stock client. The negotiated key exchange is the first
+name on the client's list that the server also offers (ADR-0021),
+and OpenSSH 10.6 lists `mlkem768x25519-sha256` first. A hedge for
+every session means replacing ML-KEM, which is a new profile version
+([RFC-0015](rfcs/0015-negotiation-profile-v1.md)), or a key exchange
+that combines two post-quantum families.
+
+**What those records do not cover.** This entry notes each gap and
+fills none. Filling one is a decision and takes an RFC.
+
+- RFC-0007 has no trigger for a result that weakens a
+  retroactive-class primitive while its guidance stands, and none
+  for a published estimate that puts a parameter set below its NIST
+  category.
+- No trigger covers the classical half of a hybrid being named as
+  weakened. #380 watches for that.
+- No trigger covers a second post-quantum family for host
+  authentication. SLH-DSA (FIPS 205, §9) is hash-based.
+- RFC-0007 left the cadence and the owner of this watch unresolved.
+
 ### 8.11 Hardening of the maintainer's personal endpoint
 
 Operating-system controls, MFA enforcement on personal platform
@@ -1987,6 +2153,18 @@ for its closure.
   [RFC-0012](rfcs/0012-composite-host-key-cutover.md) cut the host
   key over to it before `0.1.0`.
   <https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/>
+
+### Published results and statements read for §8.10
+
+- Anthropic, four papers on lattice problems with a Lean 4
+  formalization of their results, published 2026-11-30; read
+  2026-12-05 at the commit that added them. The first is *Galactic
+  quasi-polynomial quantum algorithms for integral and module
+  lattices*.
+  <https://github.com/anthropics/formal-math/tree/44431b0b294e191241f480adc840c811fda1f44e/lattices>
+- Anthropic and OpenAI, *Joint statement from Anthropic and OpenAI on
+  recent advances in cryptography*, 5 December 2026; read 2026-12-05.
+  <https://www.anthropic.com/news/joint-statement-cryptography>
 
 ### Project-internal references
 
