@@ -1,69 +1,36 @@
 #!/usr/bin/env bash
-# Drives scripts/release/check-binary.sh (ADR-0053 §3) with stand-ins for
-# readelf, otool and docker on PATH, so that each tool's failure can be
-# staged: the check must fail closed when a tool fails, or when otool
-# reads no library. The binary is a script that prints a version.
+# Drives scripts/release/check-binary.sh (ADR-0053 §3) with the real
+# tools of the runner it runs on: readelf and Docker on Linux, otool on
+# macOS. The check must fail closed when its tool cannot read the file it
+# is given, here a script that answers `--version` as the binary does,
+# and it must still judge a real binary: the workspace's release build,
+# which links glibc on Linux and only /usr/lib on macOS.
 #
-# Usage, from the repository root: tests/release/run_check_binary.sh
+# Usage, from the repository root, after `cargo build --release`:
+# tests/release/run_check_binary.sh
 set -euo pipefail
 root="$(pwd)"
 check="$root/scripts/release/check-binary.sh"
+built="$root/target/release/quantumssh"
+[ -x "$built" ] || { echo "no release build at $built: run cargo build --release" >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0
 pass() { echo "ok: $1"; }
 bad() { echo "FAIL: $1" >&2; failures=$((failures + 1)); }
 
-mkdir "$work/bin" "$work/dist"
-bin="$work/dist/quantumssh"
-printf '#!/bin/sh\necho "quantumssh 9.9.9"\n' >"$bin"
-chmod 0755 "$bin"
+# Not an executable file format: no tool can read its headers, though it
+# runs and reports a version.
+script="$work/quantumssh"
+printf '#!/bin/sh\necho "quantumssh 9.9.9"\n' >"$script"
+chmod 0755 "$script"
 
-# Each stand-in acts as its FAKE_* variable says.
-cat >"$work/bin/readelf" <<'EOF'
-#!/usr/bin/env bash
-case "$1:${FAKE_READELF:-static}" in
-    -d:fail-d | -l:fail-l) echo "readelf: Error: not an ELF file" >&2; exit 1 ;;
-    -d:dynamic) echo " 0x0000000000000001 (NEEDED) Shared library: [libc.so]" ;;
-    -d:*) echo "There is no dynamic section in this file." ;;
-    -l:*) echo "Elf file type is EXEC (Executable file)" ;;
-esac
-EOF
-cat >"$work/bin/otool" <<'EOF'
-#!/usr/bin/env bash
-case "${FAKE_OTOOL:-system}" in
-    fail) echo "otool: error" >&2; exit 1 ;;
-    not-an-object) echo "$2: is not an object file" ;;
-    outside) printf '%s:\n\t/opt/lib/libx.dylib (compatibility version 1.0.0)\n' "$2" ;;
-    *) printf '%s:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n' "$2" ;;
-esac
-EOF
-# docker run --rm --network none -v <dir>:/check:ro <image> /check/<name> --version
-cat >"$work/bin/docker" <<'EOF'
-#!/usr/bin/env bash
-dir=""
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-        -v) dir="${2%%:*}"; shift 2 ;;
-        --network) shift 2 ;;
-        alpine@*) shift; break ;;
-        *) shift ;;
-    esac
-done
-exe="$1"
-shift
-exec "$dir/${exe#/check/}" "$@"
-EOF
-chmod 0755 "$work/bin/readelf" "$work/bin/otool" "$work/bin/docker"
-
-# expect <name> <target> <want: a version, or the failure message> [VAR=value]
+# expect <name> <binary> <target> <want: "pass", or the failure message>
 expect() {
-    local name="$1" target="$2" want="$3" out status
-    shift 3
-    status=0
-    out="$(env PATH="$work/bin:$PATH" "$@" bash "$check" "$bin" "$target" 2>&1)" || status=$?
-    if [ "$want" = 9.9.9 ]; then
-        if [ "$status" -eq 0 ] && [ "$out" = 9.9.9 ]; then pass "$name"; else bad "$name: exit $status, '$out'"; fi
+    local name="$1" binary="$2" target="$3" want="$4" out status=0
+    out="$(bash "$check" "$binary" "$target" 2>&1)" || status=$?
+    if [ "$want" = pass ]; then
+        if [ "$status" -eq 0 ]; then pass "$name"; else bad "$name: exit $status, '$out'"; fi
     elif [ "$status" -ne 0 ] && grep -qF -- "$want" <<<"$out"; then
         pass "$name"
     else
@@ -71,16 +38,20 @@ expect() {
     fi
 }
 
-linux=x86_64-unknown-linux-musl
-mac=aarch64-apple-darwin
-expect static_linux_passes "$linux" 9.9.9
-expect readelf_d_failure_fails "$linux" "readelf -d failed" FAKE_READELF=fail-d
-expect readelf_l_failure_fails "$linux" "readelf -l failed" FAKE_READELF=fail-l
-expect needed_library_fails "$linux" "links shared libraries" FAKE_READELF=dynamic
-expect system_libraries_pass "$mac" 9.9.9
-expect otool_failure_fails "$mac" "otool -L failed" FAKE_OTOOL=fail
-expect no_library_listed_fails "$mac" "listed no library" FAKE_OTOOL=not-an-object
-expect outside_library_fails "$mac" "outside /usr/lib" FAKE_OTOOL=outside
+case "$(uname -s)" in
+    Linux)
+        # readelf fails on the script; before AIR-026 the check went on and
+        # passed it, since it runs in Alpine.
+        expect unreadable_elf_fails "$script" x86_64-unknown-linux-musl "readelf -d failed"
+        expect glibc_build_fails "$built" x86_64-unknown-linux-musl "links shared libraries"
+        ;;
+    Darwin)
+        # otool exits 0 on the script, listing no library.
+        expect unreadable_mach_o_fails "$script" aarch64-apple-darwin "listed no library"
+        expect release_build_passes "$built" aarch64-apple-darwin pass
+        ;;
+    *) echo "no check-binary cases for $(uname -s)" >&2; exit 1 ;;
+esac
 
 [ "$failures" -eq 0 ] || { echo "$failures check-binary case(s) failed" >&2; exit 1; }
 echo "all check-binary cases passed"
