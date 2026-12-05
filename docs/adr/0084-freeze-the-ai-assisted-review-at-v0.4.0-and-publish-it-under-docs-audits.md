@@ -1,7 +1,7 @@
 # ADR 0084: Freeze the AI-assisted review at `v0.4.0`, and publish its scope, prompt, runs and report under `docs/audits/`
 
-- **Status:** Proposed; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals, with their comparison, to what §5 publishes with the runs and the report
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
+- **Status:** Accepted; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals, with their comparison, to what §5 publishes with the runs and the report
+- **Date:** 2026-12-05 (accepted with [#377](https://github.com/gonzafg2/quantumssh/pull/377), which published the runs and the report; the scope and the prompt came first, in [#338](https://github.com/gonzafg2/quantumssh/pull/338); drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §1, §2 and the second item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).

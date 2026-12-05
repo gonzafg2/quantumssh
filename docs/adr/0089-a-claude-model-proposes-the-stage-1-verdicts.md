@@ -1,7 +1,7 @@
 # ADR 0089: A Claude model proposes the stage 1 verdicts, and the maintainer decides them
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-05 (accepted with [#377](https://github.com/gonzafg2/quantumssh/pull/377), which published the proposals, their comparison and the report; drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Extends [ADR-0084](0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md): §4's report gains a line, and §5 publishes the proposals with the runs and the report. The rest of ADR-0084 stands.

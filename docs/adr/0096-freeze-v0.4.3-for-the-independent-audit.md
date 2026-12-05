@@ -1,7 +1,7 @@
 # ADR 0096: Freeze `v0.4.3` for the independent audit
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-05)
+- **Status:** Accepted
+- **Date:** 2026-12-05 (accepted with the implementing PR [#375](https://github.com/gonzafg2/quantumssh/pull/375); drafted 2026-12-05)
 - **Deciders:** Project lead
 - **Related:**
   - Names the commit that [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §3 freezes for stage 2: "A tag on `main` that includes stage 1's fixes".
