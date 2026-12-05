@@ -45,7 +45,7 @@ to include stage 1's fixes.
 |---|---|---|
 | `docs/audits/scope.md` | RFC-0023 §1's areas and questions, the out-of-scope list, the severity scale of §3 below, and each stage's frozen commit | Before the first run |
 | `docs/audits/ai-review/prompt.md` | ADR-0083's prompt template | Before the first run |
-| `docs/audits/ai-review/runs/v0.4.0/<area>-<tool>.md` | The eighteen raw outputs, unedited, each with ADR-0083's header line | With the report |
+| `docs/audits/ai-review/runs/v0.4.0/<area>-<tool>.md` | The eighteen raw outputs, unedited but for §5's one exception, each with ADR-0083's header line | With the report |
 | `docs/audits/ai-review/report-v0.4.0.md` | The report | After the fixes, §5 |
 
 Publishing the scope and the prompt first lets anyone see what the
@@ -117,7 +117,10 @@ per-connection limits that §2.8 claims.
   - its own embargo ends, and the advisory is published without a fix.
 
   The runs and the report are then published together, in one pull
-  request. Nothing in the raw runs is edited.
+  request. Nothing in the raw runs is edited, with one exception. A
+  local path that names the maintainer's account is replaced by `~`,
+  the same string everywhere it occurs, and the report says where and
+  how often.
 
 ## Consequences
 
