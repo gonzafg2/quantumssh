@@ -26,8 +26,11 @@ const STOP_MARGIN: Duration = Duration::from_secs(5);
 /// The message sent when the drain starts: `STOPPING=1`, and a stop
 /// timeout extended to cover a `drain` longer than systemd's
 /// `TimeoutStopSec=`. systemd only ever lengthens the timer with it.
+///
+/// systemd reads the value as an unsigned 64-bit count of
+/// microseconds, so a longer extension is sent as the largest count.
 pub fn stopping(drain: Duration) -> String {
-    let extend = drain.saturating_add(STOP_MARGIN).as_micros();
+    let extend = u64::try_from(drain.saturating_add(STOP_MARGIN).as_micros()).unwrap_or(u64::MAX);
     format!("STOPPING=1\nEXTEND_TIMEOUT_USEC={extend}")
 }
 
@@ -107,6 +110,21 @@ mod tests {
             stopping(Duration::from_secs(600)),
             "STOPPING=1\nEXTEND_TIMEOUT_USEC=605000000"
         );
+    }
+
+    /// systemd reads `EXTEND_TIMEOUT_USEC=` as an unsigned 64-bit count.
+    /// A drain whose microseconds do not fit, such as the longest
+    /// `server.drain_timeout` the configuration takes, is sent as the
+    /// largest count instead of a number systemd cannot read.
+    #[test]
+    fn a_drain_past_64_bit_microseconds_extends_by_the_largest_count() {
+        let longest = Duration::from_secs(i64::MAX.unsigned_abs());
+        for drain in [longest, Duration::MAX] {
+            assert_eq!(
+                stopping(drain),
+                format!("STOPPING=1\nEXTEND_TIMEOUT_USEC={}", u64::MAX)
+            );
+        }
     }
 
     #[test]
