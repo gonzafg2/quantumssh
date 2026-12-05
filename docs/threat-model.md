@@ -398,7 +398,8 @@ audit channel to obscure the intrusion (`T1685.004`, `T1685.006`).
 **Implication for design.** The pre-authentication parser must be
 the smallest possible attack surface, with no first-party `unsafe`
 Rust in the default profile (dependencies on that path may contain
-audited internal `unsafe`, per ADR-0018's carve-out). Logging must be a one-way path to a sink the
+internal `unsafe`, per ADR-0018's carve-out; §7 says what is known of
+the primitive crates' audits). Logging must be a one-way path to a sink the
 attacker cannot reach from inside the server process. Every
 post-authentication action must be attributable to the
 authenticated user.
@@ -1718,6 +1719,31 @@ operators must account for. The principal items, by category, are:
   The Phase-3 security audit is the principal compensating control;
   the project's posture is that bugs will exist and the goal is to
   find them before adversaries do.
+- **Primitive crates without an audit of the pinned versions.** The
+  Phase-3 audit is scoped to how QuantumSSH calls its primitive
+  crates, not to the crates
+  ([RFC-0023](rfcs/0023-the-phase-3-security-audit.md),
+  [`docs/audits/scope.md`](audits/scope.md)). `ml-kem` and `ml-dsa`,
+  the post-quantum halves, have never had an independent audit
+  ([ADR-0019](adr/0019-phase-1-ml-kem-crate-rustcrypto.md),
+  [ADR-0035](adr/0035-ml-dsa-crate-rustcrypto.md)), nor have the
+  constant-time helpers under them. The audits the AES-GCM, ChaCha20
+  and Poly1305 crates and `curve25519-dalek` report predate the
+  versions pinned here, and the project knows of none for the other
+  primitive crates (`README.md`, "What vouches for the primitives").
+  The first-party code built on them is in the Phase-3 scope, and no
+  crate audit covers it: the `chacha20-poly1305@openssh.com`
+  construction, the hybrid key exchange's combiner and the composite
+  signature's encoding.
+  For the post-quantum halves, what stands in is conformance to NIST
+  ACVP vectors and the hybrid posture, in one case only: a
+  cryptographic weakness confined to the ML-KEM half leaves X25519,
+  and one confined to the ML-DSA half leaves Ed25519 (§6.1), against
+  an adversary without a CRQC. The hybrid posture does not contain a
+  memory-safety bug in a dependency's `unsafe` code (§6.2), a fault
+  in what both halves share, or a fault in the session ciphers,
+  which have no second half. Against an adversary with a CRQC, the
+  post-quantum half stands alone, and a defect there is not covered.
 - **Traffic analysis** (packet timing, packet sizes, keystroke
   cadence). Padding and timing defences are an active research area;
   QuantumSSH inherits whatever the underlying transport library
