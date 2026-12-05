@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A very long `server.drain_timeout` broke the drain in two ways. A
+  drain past 2^64 microseconds, about 584,000 years, made the systemd
+  stop notice carry a number systemd cannot read. A drain deadline
+  within 2 seconds of the latest instant the clock holds made the drain
+  panic. The notice now sends the largest count systemd reads, and such
+  a drain aborts at its deadline (AIR-025, stage 1 of the Phase-3
+  audit).
+- The data a `publickey` signature is checked over is now built in a
+  buffer allocated once at its size. Growing it freed a copy of the
+  session identifier without erasing it, against the server's own
+  erasure intent; the session identifier is not a secret (AIR-010).
+
 ## [0.4.3] - 2026-12-05
 
 A security release. It fixes two defects, both Low on the project's

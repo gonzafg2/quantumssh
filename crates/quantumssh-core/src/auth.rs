@@ -791,7 +791,9 @@ fn utf8_field<'a>(r: &mut Reader<'a>, bound: usize) -> Result<&'a str, RequestEr
 /// reading the signature string.
 #[must_use]
 pub fn auth_signed_data(session_id: &[u8; 32], payload_without_sig: &[u8]) -> Zeroizing<Vec<u8>> {
-    let mut w = Writer::new();
+    // Sized once, so that no reallocation frees an unerased copy of the
+    // session identifier.
+    let mut w = Writer::with_capacity(4 + session_id.len() + payload_without_sig.len());
     w.put_string(session_id);
     w.put_bytes(payload_without_sig);
     Zeroizing::new(w.into_bytes())
@@ -1015,6 +1017,20 @@ mod tests {
         assert!(debug.contains("count"));
         assert!(!debug.contains("blob"));
         assert!(!debug.contains("verifying"));
+    }
+
+    /// The buffer is allocated once, at its final size: a reallocation
+    /// would free a copy of the session identifier without erasing it.
+    /// A short payload is where growing from empty overshoots.
+    #[test]
+    fn auth_signed_data_is_allocated_once_at_its_size() {
+        let session_id = [0x5au8; 32];
+        for len in [0, 1, 10, 35, 36, 37, 100, 4096] {
+            let payload = vec![SSH_MSG_USERAUTH_REQUEST; len];
+            let data = auth_signed_data(&session_id, &payload);
+            assert_eq!(data.len(), 4 + 32 + len);
+            assert_eq!(data.capacity(), data.len(), "payload of {len} bytes");
+        }
     }
 
     #[test]

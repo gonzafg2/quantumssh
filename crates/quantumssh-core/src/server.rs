@@ -50,6 +50,14 @@ use crate::transport::{self, RekeyThresholds, TransportError};
 /// last resort for stuck tasks, not the routine path (ADR-0028).
 const ABORT_GRACE: Duration = Duration::from_secs(2);
 
+/// When the loop aborts what a drain left running: `ABORT_GRACE` after
+/// the drain deadline, or at the deadline when the grace would pass the
+/// latest `Instant`. A long `server.drain_timeout` can put the deadline
+/// that far out, and the addition would panic.
+fn abort_deadline(deadline: Instant) -> Instant {
+    deadline.checked_add(ABORT_GRACE).unwrap_or(deadline)
+}
+
 /// How long the loop stops accepting after an `accept()` error that did
 /// not dispose of the pending connection (#200). The listener stays
 /// readable while that connection waits, so retrying at once would spin;
@@ -311,7 +319,7 @@ impl Server {
                     } else if tasks.is_empty() {
                         return Ok(());
                     } else {
-                        abort_at = Some(deadline + ABORT_GRACE);
+                        abort_at = Some(abort_deadline(deadline));
                     }
                 }
                 () = tokio::time::sleep_until(resume_at.unwrap_or_else(Instant::now)),
@@ -525,6 +533,28 @@ async fn run_connection(
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    /// The abort comes `ABORT_GRACE` after the drain deadline, or at the
+    /// deadline when the grace would pass the latest `Instant`: a
+    /// `server.drain_timeout` can put the deadline that far out.
+    #[test]
+    fn the_abort_grace_never_overflows_the_drain_deadline() {
+        let now = Instant::now();
+        // The most whole seconds `Instant` holds past `now`.
+        let (mut lo, mut hi) = (0, u64::MAX);
+        while lo < hi {
+            let mid = lo + (hi - lo).div_ceil(2);
+            if now.checked_add(Duration::from_secs(mid)).is_some() {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        let latest = now + Duration::from_secs(lo);
+        assert_eq!(abort_deadline(latest), latest);
+        let soon = now + Duration::from_secs(30);
+        assert_eq!(abort_deadline(soon), soon + ABORT_GRACE);
+    }
 
     use tracing::field::{Field, Visit};
     use tracing::{Event, Subscriber};
