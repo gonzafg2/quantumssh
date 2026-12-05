@@ -38,22 +38,27 @@ Supporting infrastructure (DNS, TLS, email, signing, repository hardening) is de
 | User keys | `ssh-ed25519`, bare or in a certificate | **No.** Classical |
 | Session encryption | `chacha20-poly1305@openssh.com`, `aes256-gcm@openssh.com` | **Yes.** 256-bit symmetric keys |
 
-Traffic recorded today is protected by the key exchange, whatever signs the handshake. The row that is not post-quantum is user authentication: an attacker with a quantum computer able to break Ed25519 could derive a user's private key from the public key and log in as that user, though not read sessions recorded before ([threat model §7](./docs/threat-model.md#7-residual-risk)). Post-quantum user keys are an open decision, not a shipped feature.
+Traffic recorded today is protected by the key exchange, whatever signs the handshake. Against a quantum computer that protection is the ML-KEM-768 half alone, from a crate that has had no independent audit ([below](#what-vouches-for-the-primitives)). The row that is not post-quantum is user authentication: an attacker with a quantum computer able to break Ed25519 could derive a user's private key from the public key and log in as that user, though not read sessions recorded before ([threat model §7](./docs/threat-model.md#7-residual-risk)). Post-quantum user keys are an open decision, not a shipped feature.
 
 ### What vouches for the primitives
 
-QuantumSSH writes the protocol and takes every cryptographic primitive from an existing crate. By those crates' own account, not all of them have been audited, and no audit covers the versions pinned here:
+QuantumSSH writes the protocol and takes its cryptographic primitives from existing crates. Not all of them have had an independent audit. The audits they do report predate the versions pinned here, and the project knows of no other:
 
 | Crates | Independent audit |
 |---|---|
 | `ml-kem`, `ml-dsa` (the post-quantum halves) | None. Each crate's README says so ([ADR-0019](./docs/adr/0019-phase-1-ml-kem-crate-rustcrypto.md), [ADR-0035](./docs/adr/0035-ml-dsa-crate-rustcrypto.md)) |
-| `aes-gcm`, `aes`, `chacha20`, `poly1305` | One, by NCC Group, reported in February 2020 with no significant findings. It covers earlier versions and predates `poly1305`'s AVX2 backend |
-| `curve25519-dalek`, under `x25519-dalek` and `ed25519-dalek` | Its changelog records a Quarkslab audit in the 1.x series. The pinned release is 5.1.0 |
-| `sha2`, `subtle` | None stated by the crates |
+| `module-lattice`, `sha3`, `shake`, `keccak`, `ctutils`, `cmov` (arithmetic, hashing and constant-time helpers under them) | None. `ctutils` and `cmov` say so; the others state none, and `module-lattice` carries RustCrypto's hazmat warning |
+| `aes-gcm`, `aes`, `ghash`, `polyval`, `chacha20`, `poly1305` | One, by NCC Group, reported in February 2020 with no significant findings. It covers earlier versions. It predates `poly1305`'s AVX2 backend, the ARM backends of `aes` and `chacha20`, and the unpadded Poly1305 call this server uses |
+| `curve25519-dalek`, under `x25519-dalek` and `ed25519-dalek` | Its changelog records a Quarkslab audit in the 1.x series. The project knows of none of the 5.x series used here, or of the two crates above it ([ADR-0036](./docs/adr/0036-dalek-3x-coordinated-bump.md)). Its README and changelog also report formal verification of parts of the crate |
+| `sha2`, `ctr`, `subtle`, `getrandom` | None stated by the crates |
 
-This repository's tests check ML-KEM-768 and ML-DSA-44 against NIST ACVP vectors, X25519 against RFC 7748, and ChaCha20 and Poly1305 against published known answers. That is evidence of conformance, not an audit.
+The table lists the crates that implement an algorithm. The crates under them that carry traits, buffers and erasure, `zeroize` among them, state no audit either.
 
-The Phase 3 audit covers how QuantumSSH calls these crates, not the crates themselves ([`docs/audits/scope.md`](./docs/audits/scope.md)). The hybrid design stands in for the missing audits only in part: a defect in one half of the key exchange or of the host-key signature leaves the other half standing against an attacker without a quantum computer. Against one with it, the post-quantum half stands alone.
+This repository's tests check ML-KEM-768 and ML-DSA-44 against NIST ACVP vectors, and X25519, the ChaCha20 keystream and Poly1305 against one published vector each. AES-256-GCM, Ed25519 and SHA-2 have no known-answer test of their own here; the conformance suite exercises them against a stock OpenSSH client. That is evidence of conformance, not an audit.
+
+Some cryptographic code is this project's own, and no crate audit covers it: the `chacha20-poly1305@openssh.com` construction, assembled from the `chacha20` and `poly1305` crates; the AES-GCM nonce counter; the hybrid key exchange around ML-KEM-768 and X25519, with the randomness it passes to ML-KEM's encapsulation, its combiner and the key derivation; and the composite signature's message and encoding. That code is in the Phase 3 audit's scope.
+
+The Phase 3 audit is scoped to how QuantumSSH calls these crates, not to the crates themselves ([`docs/audits/scope.md`](./docs/audits/scope.md)). The hybrid design stands in for the missing audits in one case only: a cryptographic weakness confined to one half of the key exchange or of the host-key signature leaves the other half standing against an attacker without a quantum computer. It does not contain a memory-safety bug in a crate, a fault in what both halves share (the system's randomness, the hash that combines them), or a fault in the session ciphers, which have no second half. Against an attacker with a quantum computer, the post-quantum half stands alone.
 
 ## Install
 

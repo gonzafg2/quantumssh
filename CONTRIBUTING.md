@@ -131,7 +131,8 @@ the issue or RFC the change is associated with.
 - No first-party `unsafe`, anywhere. The workspace sets
   `unsafe_code = "forbid"` ([ADR-0018](docs/adr/0018-phase-1-unsafe-code-forbid-workspace.md)),
   which `#[allow]` cannot override; dependencies may contain `unsafe`,
-  that is the primitive layer, whose audit status `README.md` states.
+  that is the primitive layer. `README.md` states what is known of its
+  audits.
 - Keep functions small and named after what they do. Prefer boring code
   that obviously works over clever code that probably works.
 
