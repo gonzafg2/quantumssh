@@ -6,6 +6,16 @@
 - **Roadmap issue:** [#109](https://github.com/gonzafg2/quantumssh/issues/109)
 - **Implementation PR:** [#220](https://github.com/gonzafg2/quantumssh/pull/220)
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-05** ([PR #372](https://github.com/gonzafg2/quantumssh/pull/372)): §3's
+>   `rekey.completed` row listed `trigger` as `time`, `bytes`, `peer`. At
+>   acceptance the server also emitted `packets`, for a re-key it starts
+>   when either direction's packet count reaches the backstop that keeps
+>   the sequence number, the nonce, from wrapping. That value has existed
+>   since [#104](https://github.com/gonzafg2/quantumssh/pull/104)
+>   (2026-07-06). The row now lists it.
+
 ## Summary
 
 Cutting `0.1.0` turns the audit log into a public compatibility
@@ -159,7 +169,7 @@ filter is compiled in, and no `RUST_LOG` directive reaches it
 | `connection.closed` | INFO | yes | `reason` (string, free text) |
 | `kex.completed` | INFO | yes | `kex_algorithm`, `host_key_algorithm` (strings) |
 | `kex.failed` | WARN | yes | `reason` (enumeration, §4), `disconnect_code` (integer) |
-| `rekey.completed` | INFO | yes | `kex_algorithm`, `host_key_algorithm` (strings), `initiator` (enumeration: `server`, `peer`), `trigger` (enumeration: `time`, `bytes`, `peer`), `bytes_rx`, `bytes_tx`, `seconds` (integers) |
+| `rekey.completed` | INFO | yes | `kex_algorithm`, `host_key_algorithm` (strings), `initiator` (enumeration: `server`, `peer`), `trigger` (enumeration: `time`, `bytes`, `packets`, `peer`), `bytes_rx`, `bytes_tx`, `seconds` (integers) |
 | `auth.succeeded` | INFO | yes | `authenticated_identity` (string), `auth_method` (string) |
 | `auth.failed` | WARN | yes | `auth_method` (string), `failure_count` (integer) |
 | `exec.started` | INFO | yes | `authenticated_identity` (string), `executing_uid` (integer), `command` (string), `request_type` (enumeration: `exec`, `shell`, `subsystem`), `pty` (boolean) |
