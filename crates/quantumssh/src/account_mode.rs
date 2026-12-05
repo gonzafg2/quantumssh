@@ -15,7 +15,7 @@ use quantumssh_core::launcher::{self, Malformed, Reply};
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags};
 use tracing::warn;
 
-use crate::config::{AccountEntry, ConfigError};
+use crate::config::{AccountEntry, ConfigError, TrustedClass, check_trusted_file};
 
 /// The service account the network server runs as (ADR-0066 §1).
 pub const SERVICE_ACCOUNT: &str = "quantumssh";
@@ -186,14 +186,29 @@ fn unresolved(e: &ResolveError) -> String {
 ///
 /// # Errors
 ///
-/// A key file that cannot be loaded: the detail of an
-/// `invalid_authorized_keys` record (ADR-0070 §3).
-pub fn credentials(entries: &[AccountEntry], ca_set: bool) -> Result<AccountMode, String> {
+/// The class and detail of a `server.config_error` record (ADR-0070 §3):
+/// a key file that fails `StrictModes` gives the check's class, and one
+/// that cannot be loaded `invalid_authorized_keys`.
+pub fn credentials(
+    entries: &[AccountEntry],
+    ca_set: bool,
+) -> Result<AccountMode, (&'static str, String)> {
     let mut keys = AccountKeys::default();
     for (i, entry) in entries.iter().enumerate() {
         let loaded = match &entry.authorized_keys {
-            Some(path) => AuthorizedKeys::load_account(Path::new(path))
-                .map_err(|e| format!("account #{} ({:?}): {path}: {e}", i + 1, entry.name))?,
+            Some(path) => {
+                // The server's own check, as for `authorized_keys` in
+                // service-account mode; the launcher's check as root does
+                // not replace it (ADR-0066 §2).
+                let canon = check_trusted_file(Path::new(path), TrustedClass::Input)
+                    .map_err(|e| (e.class(), e.detail().to_string()))?;
+                AuthorizedKeys::load_account(&canon).map_err(|e| {
+                    (
+                        "invalid_authorized_keys",
+                        format!("account #{} ({:?}): {path}: {e}", i + 1, entry.name),
+                    )
+                })?
+            }
             None => AuthorizedKeys::none(),
         };
         if loaded.is_empty() && !ca_set {
@@ -212,4 +227,37 @@ pub fn credentials(entries: &[AccountEntry], ca_set: bool) -> Result<AccountMode
         // UID (ADR-0066 §2).
         service_uid: rustix::process::getuid().as_raw(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::tests::{set_mode, tree};
+
+    const KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIgx3tfM3IhZf20AEk/QIpQ+oLzvZVrZvIEFxpAdfXCE test\n";
+
+    fn listing(path: &Path) -> [AccountEntry; 1] {
+        [AccountEntry {
+            name: "alice".into(),
+            authorized_keys: Some(path.display().to_string()),
+        }]
+    }
+
+    /// The network server checks each account's key file itself, as it
+    /// checks `authorized_keys` in service-account mode (ADR-0066 §2).
+    #[test]
+    fn the_server_refuses_an_insecure_account_key_file() {
+        let root = tree("account-keys");
+        let keys = root.join("alice");
+        std::fs::write(&keys, KEY).expect("write the key file");
+        set_mode(&keys, 0o600);
+        assert!(credentials(&listing(&keys), false).is_ok());
+        set_mode(&keys, 0o620);
+        let Err((class, detail)) = credentials(&listing(&keys), false) else {
+            panic!("a group-writable key file was loaded");
+        };
+        assert_eq!(class, "insecure_permissions", "{detail}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

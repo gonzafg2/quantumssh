@@ -515,7 +515,7 @@ pub fn mode_of(st: &rustix::fs::Stat) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
 
@@ -939,7 +939,7 @@ accept_burst = 5
     // directories of the path as given (ADR-0092), and `crates/` on the
     // way through `..` is not the tree's to pass.
 
-    fn tree(name: &str) -> PathBuf {
+    pub fn tree(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/strictmodes-tests")
             .join(format!("{name}-{}", std::process::id()));
@@ -949,7 +949,7 @@ accept_burst = 5
         std::fs::canonicalize(&root).expect("canonicalize test tree")
     }
 
-    fn set_mode(path: &Path, mode: u32) {
+    pub fn set_mode(path: &Path, mode: u32) {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .expect("set test mode");
     }

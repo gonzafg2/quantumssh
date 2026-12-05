@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   buffer allocated once at its size. Growing it freed a copy of the
   session identifier without erasing it, against the server's own
   erasure intent; the session identifier is not a secret (AIR-010).
+- In account mode, the network server now checks each account's key
+  file under `StrictModes` before reading it, as it checks
+  `authorized_keys` in service-account mode. Only the launcher's check
+  as root covered these files (AIR-015).
+- In account mode, the launcher now closes its copy of the listening
+  socket once it has passed it to the network server (AIR-014).
+- Ending a session now kills the session's first process before its
+  process group. A session killed before it made its own group could
+  otherwise make one and start a process in it that the kill missed
+  (AIR-013).
 
 ## [0.4.3] - 2026-12-05
 
