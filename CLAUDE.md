@@ -14,7 +14,7 @@ Authoritative documents this file points at rather than duplicates:
 ## What this is
 
 QuantumSSH is a memory-safe, post-quantum-first SSH server written in Rust.
-It is built greenfield on audited cryptographic primitive crates — it does
+It is built greenfield on existing cryptographic primitive crates — it does
 **not** depend on `russh` ([RFC-0003](docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md)).
 
 **Status: alpha.** `0.1.0`, the first public release, closed Phase 2
@@ -65,7 +65,7 @@ hard review rules:
 1. **Memory-safe by construction.** *Reject* any first-party `unsafe`. The
    workspace is `unsafe_code = "forbid"` ([ADR-0018](docs/adr/0018-phase-1-unsafe-code-forbid-workspace.md));
    there is no `#[allow]` escape. Dependencies may contain `unsafe`; that is
-   the audited primitive layer.
+   the primitive layer, whose audit status `README.md` states.
 2. **Post-quantum by default, not by opt-in.** *Reject* any non-hybrid or
    classical-only key exchange in the default profile. `mlkem768x25519-sha256`
    is the only KEX offered ([ADR-0021](docs/adr/0021-phase-1-negotiation-profile.md)).

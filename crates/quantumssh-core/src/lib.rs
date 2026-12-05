@@ -1,7 +1,7 @@
 //! Core library of the `QuantumSSH` server.
 //!
 //! `QuantumSSH` is a memory-safe, post-quantum-first SSH server built
-//! greenfield on audited cryptographic primitive crates (RFC-0003).
+//! greenfield on existing cryptographic primitive crates (RFC-0003).
 //! This crate holds all server logic; the `quantumssh` binary is a
 //! thin entrypoint over it (ADR-0017).
 //!

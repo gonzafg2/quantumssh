@@ -398,7 +398,8 @@ audit channel to obscure the intrusion (`T1685.004`, `T1685.006`).
 **Implication for design.** The pre-authentication parser must be
 the smallest possible attack surface, with no first-party `unsafe`
 Rust in the default profile (dependencies on that path may contain
-audited internal `unsafe`, per ADR-0018's carve-out). Logging must be a one-way path to a sink the
+internal `unsafe`, per ADR-0018's carve-out; §7 states which of them
+have no independent audit). Logging must be a one-way path to a sink the
 attacker cannot reach from inside the server process. Every
 post-authentication action must be attributable to the
 authenticated user.
@@ -1718,6 +1719,20 @@ operators must account for. The principal items, by category, are:
   The Phase-3 security audit is the principal compensating control;
   the project's posture is that bugs will exist and the goal is to
   find them before adversaries do.
+- **Primitive crates without an independent audit.** The Phase-3
+  audit covers how QuantumSSH calls its primitive crates, not the
+  crates ([RFC-0023](rfcs/0023-the-phase-3-security-audit.md),
+  [`docs/audits/scope.md`](audits/scope.md)). `ml-kem` and `ml-dsa`,
+  the post-quantum halves, have never had one
+  ([ADR-0019](adr/0019-phase-1-ml-kem-crate-rustcrypto.md),
+  [ADR-0035](adr/0035-ml-dsa-crate-rustcrypto.md)); the audits the
+  other crates report predate the versions pinned here (`README.md`,
+  "What vouches for the primitives"). What stands in is conformance
+  to NIST ACVP vectors and the hybrid posture: a defect in the
+  ML-KEM half leaves X25519, and a defect in the ML-DSA half leaves
+  Ed25519 (§6.1), against an adversary without a quantum computer.
+  Against one with it, the post-quantum half stands alone, and a
+  defect there is not covered.
 - **Traffic analysis** (packet timing, packet sizes, keystroke
   cadence). Padding and timing defences are an active research area;
   QuantumSSH inherits whatever the underlying transport library
