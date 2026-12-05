@@ -17,12 +17,14 @@ use quantumssh_core::host_key::{GeneratedHostKey, RngError, generate_host_key};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use rustix::io::Errno;
 
-use crate::config::{ConfigError, check_directories, mode_of, secret_mode_violation};
+use crate::config::{
+    ConfigError, IGNORES_OWNERSHIP, check_directories, mode_of, secret_mode_violation,
+};
 
 /// Runs the subcommand: on success, prints the two paths with their modes
 /// and the fingerprint.
 pub fn main(path: &Path) -> ExitCode {
-    match run(path, generate_host_key, mode_and_owner) {
+    match run(path, generate_host_key, read_back) {
         Ok(report) => {
             print!("{report}");
             ExitCode::SUCCESS
@@ -52,14 +54,27 @@ fn mode_and_owner(file: &File) -> Result<(u32, u32), Errno> {
     rustix::fs::fstat(file).map(|st| (mode_of(&st) & 0o7777, st.st_uid))
 }
 
+/// The private file's mode and owner, and whether its volume ignores
+/// ownership, as macOS's `fstatfs` reports (ADR-0095). Only macOS has that
+/// mount flag; elsewhere the third value is `false`.
+fn read_back(file: &File) -> Result<(u32, u32, bool), Errno> {
+    let (mode, owner) = mode_and_owner(file)?;
+    #[cfg(target_os = "macos")]
+    let owners_ignored = crate::config::ignores_ownership(rustix::fs::fstatfs(file)?.f_flags);
+    #[cfg(not(target_os = "macos"))]
+    let owners_ignored = false;
+    Ok((mode, owner, owners_ignored))
+}
+
 /// Writes the pair at `path` with the key `generate` returns, after
-/// `private_stat` has read back the private file's mode and owner.
-/// Production passes [`generate_host_key`] and [`mode_and_owner`]; only
-/// this module's tests pass anything else (ADR-0058 §3, ADR-0091).
+/// `private_stat` has read back the private file's mode, its owner and
+/// whether its volume ignores ownership. Production passes
+/// [`generate_host_key`] and [`read_back`]; only this module's tests pass
+/// anything else (ADR-0058 §3, ADR-0091, ADR-0095).
 fn run(
     path: &Path,
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
-    private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
+    private_stat: impl FnOnce(&File) -> Result<(u32, u32, bool), Errno>,
 ) -> Result<String, String> {
     let (given, leaf) = split(path)?;
     let parent = std::fs::canonicalize(&given)
@@ -136,15 +151,16 @@ fn check_directory(dir: &OwnedFd, given: &Path, canonical: &Path) -> Result<(), 
 }
 
 /// Steps 4 to 9 of ADR-0058 §3, with ADR-0091's check of the private
-/// file's mode and owner after step 6. Each file this run creates is recorded in
-/// `created` before anything else can fail.
+/// file's mode and owner, and ADR-0095's of its volume, after step 6. Each
+/// file this run creates is recorded in `created` before anything else can
+/// fail.
 fn write_pair<'a>(
     dir: &OwnedFd,
     private: &'a Target,
     public: &'a Target,
     created: &mut Vec<&'a Target>,
     generate: impl FnOnce() -> Result<GeneratedHostKey, RngError>,
-    private_stat: impl FnOnce(&File) -> Result<(u32, u32), Errno>,
+    private_stat: impl FnOnce(&File) -> Result<(u32, u32, bool), Errno>,
 ) -> Result<String, Failure> {
     let private_mode = Mode::RUSR | Mode::WUSR;
     let public_mode = private_mode | Mode::RGRP | Mode::ROTH;
@@ -169,7 +185,7 @@ fn write_pair<'a>(
     // NFS export that squashes root, can accept the open and the fchmod
     // and still leave the file readable by another user. Read the mode
     // and the owner back, and refuse such a file before the key exists.
-    let (mode, owner) = private_stat(&private_file).map_err(|e| Failure {
+    let (mode, owner, owners_ignored) = private_stat(&private_file).map_err(|e| Failure {
         message: format!("{}: cannot stat: {e}", private.path.display()),
         key_written: false,
     })?;
@@ -183,6 +199,20 @@ fn write_pair<'a>(
                 "{}: {violation}, read back after keygen set mode 0600: another user could \
                  read or change a key there, and the filesystem may not keep file modes or owners, \
                  as vfat does not, or NFS when it squashes root or cannot map ids; \
+                 no key was written",
+                private.path.display()
+            ),
+            key_written: false,
+        });
+    }
+    // On a macOS volume that ignores ownership, the owner read back is not
+    // enforced, so it does not say who else can read the file. After the
+    // mode and owner predicates, so a file that fails one keeps its
+    // message (ADR-0095 §4).
+    if owners_ignored {
+        return Err(Failure {
+            message: format!(
+                "{}: {IGNORES_OWNERSHIP}: another user could read or change a key there; \
                  no key was written",
                 private.path.display()
             ),
@@ -326,7 +356,7 @@ mod tests {
     #[test]
     fn a_failing_rng_leaves_no_file() {
         let dir = tree("rng");
-        let err = run(&dir.join("hk"), || Err(RngError), mode_and_owner).unwrap_err();
+        let err = run(&dir.join("hk"), || Err(RngError), read_back).unwrap_err();
         assert!(err.contains("no key was written"), "{err}");
         assert!(!err.contains("cannot remove"), "{err}");
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
@@ -335,24 +365,34 @@ mod tests {
 
     /// ADR-0091: a private file another user could read, by its mode or
     /// by its owner, is refused before the key is drawn, and both files
-    /// are removed.
+    /// are removed. ADR-0095: so is a `0600` file with `keygen`'s own uid on
+    /// a volume that ignores ownership.
     #[test]
     fn a_private_file_another_user_could_read_leaves_no_file() {
         let euid = rustix::process::geteuid().as_raw();
-        for (name, mode, owner, expected) in [
+        for (name, mode, owner, owners_ignored, expected) in [
             (
                 "mode",
                 0o755,
                 euid,
+                false,
                 "group/world-readable private key (mode 0755)",
             ),
-            ("owner", 0o700, euid + 1, "owned by uid"),
+            ("owner", 0o700, euid + 1, false, "owned by uid"),
+            ("volume", 0o600, euid, true, IGNORES_OWNERSHIP),
+            (
+                "mode-on-volume",
+                0o644,
+                euid,
+                true,
+                "group/world-readable private key (mode 0644)",
+            ),
         ] {
             let dir = tree(&format!("unkept-{name}"));
             let err = run(
                 &dir.join("hk"),
                 || -> Result<GeneratedHostKey, RngError> { panic!("the key was drawn") },
-                |_| Ok((mode, owner)),
+                |_| Ok((mode, owner, owners_ignored)),
             )
             .unwrap_err();
             assert!(err.contains(expected), "{err}");
