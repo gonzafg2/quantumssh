@@ -9,7 +9,7 @@
 
 > **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
 >
-> - **2026-12-05** ([PR #NNN](https://github.com/gonzafg2/quantumssh/pull/NNN)): the
+> - **2026-12-05** ([PR #383](https://github.com/gonzafg2/quantumssh/pull/383)): the
 >   Summary, the Guide-level explanation and §"What greenfield is not"
 >   called the primitive crates "audited" without qualification. That
 >   was wrong at acceptance, and this RFC said so itself: §"What
