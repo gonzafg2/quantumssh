@@ -30,7 +30,7 @@ confined = ["sftp_handlers"]
 # an `unsafe impl GlobalAlloc`, which ADR-0018 forbids.
 cap             = "=0.1.2"
 libfuzzer-sys   = "=0.4.13"
-quantumssh-core = { path = "../crates/quantumssh-core", version = "0.4.2" }
+quantumssh-core = { path = "../crates/quantumssh-core", version = "0.4.3" }
 # The confined targets' check of their confinement (ADR-0076 §4). Already
 # in the graph through quantumssh-core.
 rustix          = { version = "1", default-features = false, features = ["std", "fs", "process"] }
