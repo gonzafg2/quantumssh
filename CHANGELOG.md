@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.1] - 2026-12-04
+## [0.4.2] - 2026-12-04
 
 A security release. It fixes the defects that the AI-assisted review of
 `0.4.0`, stage 1 of the Phase-3 audit
@@ -15,6 +15,13 @@ A security release. It fixes the defects that the AI-assisted review of
 maintainer confirmed. Five have an advisory, and each of those entries
 names the releases it affects. Another control bounds each of the
 others.
+
+`v0.4.1` was tagged but not released. Its release run failed the macOS
+conformance gate: that gate lists the account-mode cases it may skip,
+since account mode needs Linux, and the list did not name the new
+`account_service_uid_refused`. A failed release consumes its version
+(RFC-0017 §4), so these fixes ship as `0.4.2`, with that case added to
+the list.
 
 ### Security
 
@@ -1069,8 +1076,8 @@ maintainer signs its checksums
   the project accepts this in exchange for protecting first-time
   HTTP visitors from active downgrade attacks on initial request.
 
-[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.1...HEAD
-[0.4.1]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.1
+[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.2
 [0.4.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.3.0
 [0.2.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.2.0
