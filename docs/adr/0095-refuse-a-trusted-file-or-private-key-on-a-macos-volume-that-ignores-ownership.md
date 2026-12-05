@@ -1,7 +1,7 @@
 # ADR 0095: Refuse a trusted file or a private key on a macOS volume that ignores ownership
 
-- **Status:** Proposed
-- **Date:** 2026-12-05 (drafted 2026-12-05)
+- **Status:** Accepted
+- **Date:** 2026-12-05 (accepted with the implementing PR [#370](https://github.com/gonzafg2/quantumssh/pull/370); drafted 2026-12-05)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0091](0091-keygen-refuses-a-private-file-another-user-could-read.md) §1 and §2: `keygen`'s read-back also asks whether the private file's volume ignores ownership, and refuses a file there.
