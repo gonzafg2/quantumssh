@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-05
+
+A security release. It fixes two defects, both Low on the project's
+scale and without an advisory: one that stage 1 of the Phase-3 audit
+([RFC-0023](docs/rfcs/0023-the-phase-3-security-audit.md)) found, and
+one that the review of a `0.4.2` fix found.
+
 ### Security
 
 - On macOS, `quantumssh keygen` and the server now refuse a file on a
@@ -18,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([ADR-0091](docs/adr/0091-keygen-refuses-a-private-file-another-user-could-read.md))
   and the StrictModes check passed files there that another local user
   may be able to read or change. The server also refuses a directory on
-  such a volume on a trusted file's path.
+  such a volume on a trusted file's path
+  (#370).
 
 - The server re-keyed (ADR-0026) only while a channel was open and its
   command ran, not before the channel opened or while it awaited the
@@ -29,7 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nonces. Only the authenticated client of that connection could send
   that many packets. The server now re-keys in every state until the
   channel is closed, a sequence number never wraps, and a re-key the
-  client stalls until its sequence number runs out is disconnected.
+  client stalls until its sequence number runs out is disconnected
+  (#371).
 
 ## [0.4.2] - 2026-12-04
 
@@ -1100,7 +1109,8 @@ maintainer signs its checksums
   the project accepts this in exchange for protecting first-time
   HTTP visitors from active downgrade attacks on initial request.
 
-[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.3
 [0.4.2]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.2
 [0.4.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.3.0
