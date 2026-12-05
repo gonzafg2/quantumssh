@@ -1,7 +1,7 @@
 # ADR 0083: Run the AI-assisted review through the Codex CLI, `agy` and the OpenCode CLI, read-only, one run per tool and scope area
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
+- **Status:** Accepted
+- **Date:** 2026-12-05 (accepted once the eighteen runs it describes were published with stage 1's report, [#377](https://github.com/gonzafg2/quantumssh/pull/377); drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §2 and the first item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
