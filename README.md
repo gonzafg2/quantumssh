@@ -20,7 +20,7 @@ We are not forking OpenSSH. We are not adding PQ algorithms as an option. We are
 
 ## Status
 
-🚧 **Alpha — `0.4.0` released, with reproducible Linux tarballs; Phase 2 complete. Not for production before Phase 3.**
+🚧 **Alpha — `0.4.2` released, a security release; Phase 2 complete. Not for production before Phase 3.**
 
 Phase 0 (foundation) and Phase 1 (walking skeleton) are done: the greenfield SSH-2 server in Rust accepts OpenSSH 10.x clients end-to-end (hybrid `mlkem768x25519-sha256`, Ed25519 host keys at the time, publickey auth, single-command `exec`, structured `tracing`, CI interop gate).
 
