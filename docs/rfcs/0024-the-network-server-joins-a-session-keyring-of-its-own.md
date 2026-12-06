@@ -5,7 +5,7 @@
 - **Created:** 2026-12-04
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
 - **Supersedes:** [RFC-0021](0021-a-keyring-crate-for-the-session-helper.md)'s "Its use" clause only. The rest of RFC-0021 stands.
-- **Implementation PR:** TBD; the implementing ADR is ADR-0094, Proposed, which lands with it
+- **Implementation PR:** [#391](https://github.com/gonzafg2/quantumssh/pull/391), with the implementing ADR, ADR-0094
 
 ## Summary
 

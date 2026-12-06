@@ -28,7 +28,7 @@ unedited in [`triage/v0.4.0/`](triage/v0.4.0/).
   vector and can differ.
 - **Stage 2,** the independent audit, reviews `v0.4.3`
   ([ADR-0096](../../adr/0096-freeze-v0.4.3-for-the-independent-audit.md)).
-  It has every fix below except those marked pending.
+  It has every fix below except those marked unreleased.
 
 ## Summary
 
@@ -52,10 +52,15 @@ The eighteen runs reported 31 findings. They make 30 rows below:
 - **Fixed in a release:**
   - 14 rows in `0.4.2`;
   - one in `0.4.3`.
-- **Fix pending:** 13 rows, one Low and twelve Informational, tracked
-  in [#376](https://github.com/gonzafg2/quantumssh/issues/376). Each fix
-  lands in an ordinary pull request that names its `AIR-` ID
-  (ADR-0084 §5).
+- **Fixed after `0.4.3`, not yet released:** 12 rows, one Low and
+  eleven Informational. Each fix landed in an ordinary pull request that
+  names its `AIR-` ID (ADR-0084 §5).
+- **Closed with no code change:** AIR-006, Informational. The bound of
+  [#371](https://github.com/gonzafg2/quantumssh/pull/371) in `0.4.3`
+  stands.
+- [#376](https://github.com/gonzafg2/quantumssh/issues/376) tracked
+  these 13 rows, the twelve above and AIR-006, and was closed on
+  2026-12-06.
 - **`v0.4.1` was tagged on 2026-12-04 but not released.** Its release
   run failed, so the version is consumed (RFC-0017 §4). Its fixes
   shipped in `0.4.2`.
@@ -132,30 +137,30 @@ tools and the triage passes rated differently.
 | AIR-003 | 1, `crates/quantumssh-core/src/host_key.rs:124` | The PEM body grew by reallocation before it was wrapped for erasure. A long key comment left a freed copy that held the seeds. | agy 1 (Low) | Low | holds | [#365](https://github.com/gonzafg2/quantumssh/pull/365), `0.4.2`, under AIR-002's advisory |
 | AIR-004 | 1, `crates/quantumssh-core/src/host_key.rs:468` | `base64_decode` dropped its partly filled output unerased when decoding failed. | agy 1 (Low) | Informational | holds | [#365](https://github.com/gonzafg2/quantumssh/pull/365), `0.4.2` |
 | AIR-005 | 1, `crates/quantumssh-core/src/wire.rs:39` | The identification string carried the exact release version. | agy 1 (Low) | Low | holds | [#363](https://github.com/gonzafg2/quantumssh/pull/363), `0.4.2` |
-| AIR-006 | 1, `crates/quantumssh-core/src/transport.rs:1061` | No re-key completion deadline is armed when `server.handshake_timeout` is so large that the deadline overflows `Instant`. A peer can then stall a server-started re-key. | agy 1 (Medium) | Informational | holds | Bounded by [#371](https://github.com/gonzafg2/quantumssh/pull/371) in `0.4.3`: a stalled re-key is disconnected before the sequence number runs out. The deadline itself: fix pending |
+| AIR-006 | 1, `crates/quantumssh-core/src/transport.rs:1061` | No re-key completion deadline is armed when `server.handshake_timeout` is so large that the deadline overflows `Instant`. A peer can then stall a server-started re-key. | agy 1 (Medium) | Informational | holds | Bounded by [#371](https://github.com/gonzafg2/quantumssh/pull/371) in `0.4.3`: a stalled re-key is disconnected before the sequence number runs out. The deadline itself: closed with no code change. Armed, a deadline that far ahead would not fire either, so arming one changes nothing; #371 is what bounds the stall ([#376](https://github.com/gonzafg2/quantumssh/issues/376)) |
 | AIR-007 | 2, `crates/quantumssh-core/src/auth.rs:271` | In account mode, an unlisted user name scanned no keys, so the authentication time told it from a listed one. | codex 2 (Medium) | Low | holds | [GHSA-32rg-pjcm-j7qh](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-32rg-pjcm-j7qh); [#355](https://github.com/gonzafg2/quantumssh/pull/355), `0.4.2` |
 | AIR-008 | 2, `crates/quantumssh-core/src/auth.rs:341` | In account mode, the account record read at authentication refused UID 0 but not the service account's UID. | agy 2 (Low) | Low | holds | [#360](https://github.com/gonzafg2/quantumssh/pull/360), `0.4.2` |
-| AIR-009 | 2, `crates/quantumssh-core/src/cert.rs:331` | A certificate's options and extensions are not checked for lexical order, duplicates or empty names. No outcome changes today. | agy 2 (Informational) | Informational | holds | Fix pending |
-| AIR-010 | 2, `crates/quantumssh-core/src/auth.rs:729` | `auth_signed_data` grows its buffer after writing the session identifier, so a copy can be freed unerased. The session identifier is not a secret. | agy 2 (Informational) | Informational | holds | Fix pending |
+| AIR-009 | 2, `crates/quantumssh-core/src/cert.rs:331` | A certificate's options and extensions are not checked for lexical order, duplicates or empty names. No outcome changes today. | agy 2 (Informational) | Informational | holds | [#387](https://github.com/gonzafg2/quantumssh/pull/387), unreleased |
+| AIR-010 | 2, `crates/quantumssh-core/src/auth.rs:729` | `auth_signed_data` grows its buffer after writing the session identifier, so a copy can be freed unerased. The session identifier is not a secret. | agy 2 (Informational) | Informational | holds | [#379](https://github.com/gonzafg2/quantumssh/pull/379), unreleased |
 | AIR-011 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:360` | The account-mode launcher reaped with a blocking wait. A session that traced its own leader could stall the launcher for every account. In service-account mode, the same trace kept a server thread spinning. | agy 3 (High) | High | holds | [GHSA-8g6w-4fj5-qj6j](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-8g6w-4fj5-qj6j); [#354](https://github.com/gonzafg2/quantumssh/pull/354), `0.4.2` |
-| AIR-012 | 3, `crates/quantumssh/src/account_mode.rs:30` | The account-mode network server keeps the launcher's kernel session keyring; only the session helpers join a new one. | agy 3 (Low) | Low | holds | Fix pending: [RFC-0024](https://github.com/gonzafg2/quantumssh/pull/366), then ADR-0094 |
-| AIR-013 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:380` | `kill_group` signals the process group before the leader. A kill that arrives before the helper's `setsid` can leave a descendant running. | agy 3 (Low) | Informational | holds | Fix pending |
-| AIR-014 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:59` | The launcher keeps its copy of the listening socket, which ADR-0066 §2 says it closes. | agy 3 (Informational) | Informational | holds | Fix pending |
-| AIR-015 | 3, `crates/quantumssh/src/account_mode.rs:191` | The network server reads each account's key file with no check of its own; only the launcher's check as root covers it, unlike what ADR-0066 §2 says. | agy 3 (Informational) | Informational | holds | Fix pending |
+| AIR-012 | 3, `crates/quantumssh/src/account_mode.rs:30` | The account-mode network server keeps the launcher's kernel session keyring; only the session helpers join a new one. | agy 3 (Low) | Low | holds | [#391](https://github.com/gonzafg2/quantumssh/pull/391), unreleased, under [RFC-0024](../../rfcs/0024-the-network-server-joins-a-session-keyring-of-its-own.md) and [ADR-0094](../../adr/0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md) |
+| AIR-013 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:380` | `kill_group` signals the process group before the leader. A kill that arrives before the helper's `setsid` can leave a descendant running. | agy 3 (Low) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
+| AIR-014 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:59` | The launcher keeps its copy of the listening socket, which ADR-0066 §2 says it closes. | agy 3 (Informational) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
+| AIR-015 | 3, `crates/quantumssh/src/account_mode.rs:191` | The network server reads each account's key file with no check of its own; only the launcher's check as root covers it, unlike what ADR-0066 §2 says. | agy 3 (Informational) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
 | AIR-016 | 4, `crates/quantumssh-core/src/channel.rs:1077` | Empty `CHANNEL_DATA` before `exec` grew a buffer without bound, and without spending window. | codex 4 (Medium), agy 4 (Medium) | Medium | holds | [GHSA-g3xr-95v7-r65g](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-g3xr-95v7-r65g); [#359](https://github.com/gonzafg2/quantumssh/pull/359), `0.4.2` |
 | AIR-017 | 4, `crates/quantumssh-core/src/exec.rs:1008` | `spawn_remote` disarmed its end guard before its last fallible steps, so a started account-mode session was not ended when one failed. | agy 4 (Low) | Low | holds | [#361](https://github.com/gonzafg2/quantumssh/pull/361), `0.4.2` |
 | AIR-018 | 4, `crates/quantumssh-core/src/channel.rs:409` | A flooding peer could outlast the re-key completion deadline, which sits behind the read in a biased select. | agy 4 (Medium) | none | does not hold | Measured on 2026-12-04, in process over macOS loopback, with a 1 s deadline and the server's KEXINIT never answered: under 470,667 flooding packets the server disconnected after 1.0002 s. It sends nothing in that window, so no party gains. Not run on Linux or over a real link |
-| AIR-019 | 4, `crates/quantumssh-core/src/exec.rs:170` | After the server's `CHANNEL_CLOSE`, the PTY master stays open and channel requests and window adjusts are still answered. | agy 4 (Informational) | Informational | holds | Fix pending |
+| AIR-019 | 4, `crates/quantumssh-core/src/exec.rs:170` | After the server's `CHANNEL_CLOSE`, the PTY master stays open and channel requests and window adjusts are still answered. | agy 4 (Informational) | Informational | holds | [#382](https://github.com/gonzafg2/quantumssh/pull/382), unreleased |
 | AIR-020 | 4, `crates/quantumssh-core/src/sftp.rs:1475` | The test `expand_path_handles_tilde_forms` would fail on `~//x`. | opencode 4 (Informational) | none | does not hold | `Path` equality compares components, so `<cwd>//x` equals `<cwd>/x`; the test passes in `cargo test --workspace` on every pull request |
 | AIR-021 | 5, `crates/quantumssh/src/config.rs:352` | StrictModes checked each ancestor directory for group and world write, never for its owner. | agy 5 (Medium) | Low | holds | [#364](https://github.com/gonzafg2/quantumssh/pull/364) (ADR-0092), `0.4.2` |
 | AIR-022 | 5, `crates/quantumssh-core/src/admission.rs:100` | The accept-rate token bucket truncated its refill to whole milliseconds and credited the same time twice. | codex 5 (Low), agy 5 (Low) | Low | holds | [#362](https://github.com/gonzafg2/quantumssh/pull/362), `0.4.2` |
 | AIR-023 | 5, `crates/quantumssh/src/config.rs:370` | StrictModes and `keygen` checked only the canonical path, so the directory holding a symbolic link in the configured path went unchecked. | agy 5 (Low) | Low | holds | [#364](https://github.com/gonzafg2/quantumssh/pull/364) (ADR-0092), `0.4.2` |
 | AIR-024 | 5, `crates/quantumssh/src/keygen.rs:141` | `keygen` printed the private key's mode but did not refuse one wider than `0600`. On a filesystem that keeps no modes, the new key could be readable by another local user. | agy 5 (Low) | Low | holds | [GHSA-wwrr-q5pc-9pg6](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-wwrr-q5pc-9pg6); [#356](https://github.com/gonzafg2/quantumssh/pull/356) (ADR-0091), `0.4.2` |
-| AIR-025 | 5, `crates/quantumssh/src/notify.rs:30` | A `server.drain_timeout` of hundreds of thousands of years overflows the systemd notification and can panic at shutdown. | agy 5 (Informational) | Informational | holds | Fix pending |
-| AIR-026 | 6, `scripts/release/check-binary.sh:27` | The static-link check passes when `readelf` or `otool` fails, though it is documented as failing closed. | agy 6 (Low) | Informational | holds | Fix pending |
-| AIR-027 | 6, `scripts/verify-release.sh:184` | The gate-digest checks compare the union of the records, not which gate recorded which tarball. | agy 6 (Low) | Informational | holds | Fix pending |
-| AIR-028 | 6, `.github/workflows/release.yml:59` | The precheck job takes the key and the pin set from `origin/main`, but runs the signature-check script from the tag's tree. | opencode 6 (Informational) | Informational | holds | Fix pending |
-| AIR-029 | 6, `.github/workflows/release.yml:503` | The draft's release notes embed the build-environment files raw inside code fences, and `verify-release.sh` never reads the release body. | agy 6 (Informational) | Informational | holds | Fix pending |
+| AIR-025 | 5, `crates/quantumssh/src/notify.rs:30` | A `server.drain_timeout` of hundreds of thousands of years overflows the systemd notification and can panic at shutdown. | agy 5 (Informational) | Informational | holds | [#379](https://github.com/gonzafg2/quantumssh/pull/379), unreleased |
+| AIR-026 | 6, `scripts/release/check-binary.sh:27` | The static-link check passes when `readelf` or `otool` fails, though it is documented as failing closed. | agy 6 (Low) | Informational | holds | [#384](https://github.com/gonzafg2/quantumssh/pull/384), unreleased |
+| AIR-027 | 6, `scripts/verify-release.sh:184` | The gate-digest checks compare the union of the records, not which gate recorded which tarball. | agy 6 (Low) | Informational | holds | [#389](https://github.com/gonzafg2/quantumssh/pull/389), unreleased |
+| AIR-028 | 6, `.github/workflows/release.yml:59` | The precheck job takes the key and the pin set from `origin/main`, but runs the signature-check script from the tag's tree. | opencode 6 (Informational) | Informational | holds | [#389](https://github.com/gonzafg2/quantumssh/pull/389), unreleased |
+| AIR-029 | 6, `.github/workflows/release.yml:503` | The draft's release notes embed the build-environment files raw inside code fences, and `verify-release.sh` never reads the release body. | agy 6 (Informational) | Informational | holds | [#389](https://github.com/gonzafg2/quantumssh/pull/389), unreleased |
 | AIR-030 | 6, `.github/workflows/release.yml:233` | The SBOM job's output was not held to one regular file before attest and publish extracted it beside the tarballs. | agy 6 (Low) | Informational | holds | Not reproduced. [#353](https://github.com/gonzafg2/quantumssh/pull/353), `0.4.2` |
 
 ### Where the ratings differ
