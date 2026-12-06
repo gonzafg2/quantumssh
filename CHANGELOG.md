@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-06
+
+It ships the fixes of the last findings of stage 1 of the Phase-3
+audit ([RFC-0023](docs/rfcs/0023-the-phase-3-security-audit.md)): one
+Low, AIR-012, and eleven Informational, none with an advisory. AIR-006
+was closed with no code change. `v0.4.3`, which the independent audit
+reviews ([ADR-0096](docs/adr/0096-freeze-v0.4.3-for-the-independent-audit.md)),
+has none of them. One change can refuse a certificate that `0.4.3`
+accepted: see the first entry under Changed.
+
 ### Changed
 
 - A user certificate is now refused when the names in its critical
@@ -17,14 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   given `-O extension:permit-pty`, which repeats a default, or
   `-O extension:` with no name; re-sign without the option. No
   certificate this server accepted granted anything different because
-  of it (AIR-009, stage 1 of the Phase-3 audit).
+  of it (AIR-009, stage 1 of the Phase-3 audit; #387).
 - The release workflow now refuses a build-environment record that
   could close its code fence in the draft's notes, and
   `scripts/verify-release.sh` gains a step 7: the draft's notes must be
   exactly what the workflow writes from the run's records, before
   signing and again before publishing
   ([ADR-0098](docs/adr/0098-check-the-release-drafts-notes-and-keep-each-build-environment-record-inside-its-code-fence.md)).
-  Printing `ready to sign` becomes step 8 (AIR-029).
+  Printing `ready to sign` becomes step 8 (AIR-029, #389).
 
 ### Fixed
 
@@ -32,10 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/verify-release.sh` now require each gate's digest record to
   be the `SHA256SUMS` line of the tarball that gate runs. They compared
   the union of the records, so a record naming another gate's tarball
-  passed (AIR-027).
+  passed (AIR-027, #389).
 - The release workflow's `precheck` job now runs the pinned signature
   check from `main`, as it already took the key and the pin set from
-  there. It ran the tagged commit's copy of the check (AIR-028).
+  there. It ran the tagged commit's copy of the check (AIR-028, #389).
 
 - A very long `server.drain_timeout` broke the drain in two ways. A
   drain past 2^64 microseconds, about 584,000 years, made the systemd
@@ -43,29 +53,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   within 2 seconds of the latest instant the clock holds made the drain
   panic. The notice now sends the largest count systemd reads, and such
   a drain aborts at its deadline (AIR-025, stage 1 of the Phase-3
-  audit).
+  audit; #379).
 - The data a `publickey` signature is checked over is now built in a
   buffer allocated once at its size. Growing it freed a copy of the
   session identifier without erasing it, against the server's own
-  erasure intent; the session identifier is not a secret (AIR-010).
+  erasure intent; the session identifier is not a secret (AIR-010,
+  #379).
 - In account mode, the network server now checks each account's key
   file under `StrictModes` before reading it, as it checks
   `authorized_keys` in service-account mode. Only the launcher's check
-  as root covered these files (AIR-015).
+  as root covered these files (AIR-015, #381).
 - In account mode, the launcher now closes its copy of the listening
-  socket once it has passed it to the network server (AIR-014).
+  socket once it has passed it to the network server (AIR-014, #381).
 - Ending a session now kills the session's first process before its
   process group. A session killed before it made its own group could
   otherwise make one and start a process in it that the kill missed
-  (AIR-013).
+  (AIR-013, #381).
 - Once the server has sent its `CHANNEL_CLOSE`, it now closes a PTY
   session's terminal at once, so a process the command left on the
   terminal is hung up without waiting for the client's close. Until the
   client's close comes, channel requests now get no reply and no window
-  credit is returned, as OpenSSH's server does (AIR-019).
+  credit is returned, as OpenSSH's server does (AIR-019, #382).
 - The release's static-link check now fails when `readelf` or `otool`
   fails, or when `otool` lists no library, as it is documented to. A
-  tool that failed let the check pass (AIR-026).
+  tool that failed let the check pass (AIR-026, #384).
 - In account mode, the network server now joins a kernel session
   keyring of its own before it serves, as each session already does
   ([ADR-0094](docs/adr/0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md)).
@@ -73,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unit, the unit's own, which root owns. Where only joining a keyring
   is denied, account mode now does not start, and says why in the
   journal. Where `keyctl` is blocked as a whole, as in a default Docker
-  container, nothing changes (AIR-012).
+  container, nothing changes (AIR-012, #391).
 
 ## [0.4.3] - 2026-12-05
 
@@ -1177,7 +1188,8 @@ maintainer signs its checksums
   the project accepts this in exchange for protecting first-time
   HTTP visitors from active downgrade attacks on initial request.
 
-[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/gonzafg2/quantumssh/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.4
 [0.4.3]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.3
 [0.4.2]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.2
 [0.4.0]: https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0
