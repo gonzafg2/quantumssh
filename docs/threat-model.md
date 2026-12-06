@@ -1735,7 +1735,7 @@ operators must account for. The principal items, by category, are:
   constant-time helpers under them. The audits the AES-GCM, ChaCha20
   and Poly1305 crates and `curve25519-dalek` report predate the
   versions pinned here, and the project knows of none for the other
-  primitive crates (`README.md`, "What vouches for the primitives").
+  primitive crates ([`README.md`, "What vouches for the primitives"](../README.md#what-vouches-for-the-primitives)).
   The first-party code built on them is in the Phase-3 scope, and no
   crate audit covers it: the `chacha20-poly1305@openssh.com`
   construction, the hybrid key exchange's combiner and the composite

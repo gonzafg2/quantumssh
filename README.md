@@ -36,9 +36,9 @@ Supporting infrastructure (DNS, TLS, email, signing, repository hardening) is de
 | Host authentication | `ssh-mldsa44-ed25519`, the only host-key algorithm | **Yes.** ML-DSA-44 (NIST category 2) with Ed25519; both signatures must verify |
 | User-certificate authority | `ssh-mldsa44-ed25519`, the only CA key type accepted | **Yes.** The same composite |
 | User keys | `ssh-ed25519`, bare or in a certificate | **No.** Classical |
-| Session encryption | `chacha20-poly1305@openssh.com`, `aes256-gcm@openssh.com` | **Yes.** 256-bit symmetric keys |
+| Session encryption | `chacha20-poly1305@openssh.com`, `aes256-gcm@openssh.com` | **Yes.** 256-bit symmetric keys. Grover's algorithm leaves them about 128 bits of strength; Shor's, which breaks X25519 and Ed25519, does not apply |
 
-Traffic recorded today is protected by the key exchange, whatever signs the handshake. Against a quantum computer that protection is the ML-KEM-768 half alone, from a crate that has had no independent audit ([below](#what-vouches-for-the-primitives)). The row that is not post-quantum is user authentication: an attacker with a quantum computer able to break Ed25519 could derive a user's private key from the public key and log in as that user, though not read sessions recorded before ([threat model §7](./docs/threat-model.md#7-residual-risk)). Post-quantum user keys are an open decision, not a shipped feature.
+Traffic recorded today is protected by the key exchange, whatever signs the handshake. Against a quantum computer that protection is the ML-KEM-768 half alone, from a crate that has had no independent audit ([below](#what-vouches-for-the-primitives)). The row that is not post-quantum is user authentication: an attacker with a quantum computer able to break Ed25519 could derive a user's private key from the public key and log in as that user, though not read sessions recorded before ([threat model §7](./docs/threat-model.md#7-residual-risk)). Post-quantum user keys are decided ([RFC-0025](./docs/rfcs/0025-post-quantum-user-keys.md)) for the first release after `0.5.0`, and not shipped yet.
 
 ### What vouches for the primitives
 

@@ -65,7 +65,7 @@ hard review rules:
 1. **Memory-safe by construction.** *Reject* any first-party `unsafe`. The
    workspace is `unsafe_code = "forbid"` ([ADR-0018](docs/adr/0018-phase-1-unsafe-code-forbid-workspace.md));
    there is no `#[allow]` escape. Dependencies may contain `unsafe`; that is
-   the primitive layer. `README.md` states what is known of its audits.
+   the primitive layer. [`README.md`, "What vouches for the primitives"](README.md#what-vouches-for-the-primitives) states what is known of its audits.
 2. **Post-quantum by default, not by opt-in.** *Reject* any non-hybrid or
    classical-only key exchange in the default profile. `mlkem768x25519-sha256`
    is the only KEX offered ([ADR-0021](docs/adr/0021-phase-1-negotiation-profile.md)).

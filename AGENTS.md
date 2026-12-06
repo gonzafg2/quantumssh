@@ -61,7 +61,7 @@ warnings.
 
 - **`unsafe_code = "forbid"`** workspace-wide. No first-party `unsafe`, no
   `#[allow]` escape. Dependencies may contain `unsafe` — that's the
-  primitive layer. `README.md` states what is known of its audits.
+  primitive layer. [`README.md`, "What vouches for the primitives"](README.md#what-vouches-for-the-primitives) states what is known of its audits.
 - **No legacy crypto.** SSH-1, RSA, DSA, ECDSA-NIST, CBC modes,
   `diffie-hellman-group1/14-sha1`, `ssh-rsa`, password auth, and compression
   are *not compiled in*, not merely configured off. That list is the
@@ -122,8 +122,8 @@ warnings.
   under `[workspace.dependencies]`. Crates declare `workspace = true`.
 - A new dependency must be justified in its PR and pass `cargo deny`.
 - No `russh` — greenfield on existing pure-Rust crypto primitives only
-  (RFC-0003). Not all of them are audited: `README.md`, "What vouches
-  for the primitives".
+  (RFC-0003). Not all of them are audited: [`README.md`, "What vouches
+  for the primitives"](README.md#what-vouches-for-the-primitives).
 - Licenses: only Apache-2.0, MIT, BSD, ISC, Unicode, Zlib, CC0-1.0.
   No copyleft (GPL/AGPL/LGPL).
 
