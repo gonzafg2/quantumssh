@@ -28,6 +28,33 @@ Phase 2 (“Usable”) is done and shipped as `0.1.0`, the first public release 
 
 Supporting infrastructure (DNS, TLS, email, signing, repository hardening) is described in [`docs/infrastructure.md`](./docs/infrastructure.md); independent verification recipes live in [`docs/operations.md`](./docs/operations.md). Decision records live in [`docs/adr/`](./docs/adr/) and [`docs/rfcs/`](./docs/rfcs/). Running the server under systemd: [`docs/deployment.md`](./docs/deployment.md).
 
+### What is post-quantum today
+
+| Layer | Algorithm | Post-quantum? |
+|---|---|---|
+| Key exchange | `mlkem768x25519-sha256`, the only one offered | **Yes.** ML-KEM-768 (NIST category 3) with X25519; both halves must succeed |
+| Host authentication | `ssh-mldsa44-ed25519`, the only host-key algorithm | **Yes.** ML-DSA-44 (NIST category 2) with Ed25519; both signatures must verify |
+| User-certificate authority | `ssh-mldsa44-ed25519`, the only CA key type accepted | **Yes.** The same composite |
+| User keys | `ssh-ed25519`, bare or in a certificate | **No.** Classical |
+| Session encryption | `chacha20-poly1305@openssh.com`, `aes256-gcm@openssh.com` | **Yes.** 256-bit symmetric keys |
+
+Traffic recorded today is protected by the key exchange, whatever signs the handshake. The row that is not post-quantum is user authentication: an attacker with a quantum computer able to break Ed25519 could derive a user's private key from the public key and log in as that user, though not read sessions recorded before ([threat model §7](./docs/threat-model.md#7-residual-risk)). Post-quantum user keys are an open decision, not a shipped feature.
+
+### What vouches for the primitives
+
+QuantumSSH writes the protocol and takes every cryptographic primitive from an existing crate. By those crates' own account, not all of them have been audited, and no audit covers the versions pinned here:
+
+| Crates | Independent audit |
+|---|---|
+| `ml-kem`, `ml-dsa` (the post-quantum halves) | None. Each crate's README says so ([ADR-0019](./docs/adr/0019-phase-1-ml-kem-crate-rustcrypto.md), [ADR-0035](./docs/adr/0035-ml-dsa-crate-rustcrypto.md)) |
+| `aes-gcm`, `aes`, `chacha20`, `poly1305` | One, by NCC Group, reported in February 2020 with no significant findings. It covers earlier versions and predates `poly1305`'s AVX2 backend |
+| `curve25519-dalek`, under `x25519-dalek` and `ed25519-dalek` | Its changelog records a Quarkslab audit in the 1.x series. The pinned release is 5.1.0 |
+| `sha2` | None stated by the crate |
+
+This repository's tests check ML-KEM-768 and ML-DSA-44 against NIST ACVP vectors, X25519 against RFC 7748, and ChaCha20 and Poly1305 against published known answers. That is evidence of conformance, not an audit.
+
+The Phase 3 audit covers how QuantumSSH calls these crates, not the crates themselves ([`docs/audits/scope.md`](./docs/audits/scope.md)). The hybrid design stands in for the missing audits only in part: a defect in one half of the key exchange or of the host-key signature leaves the other half standing against an attacker without a quantum computer. Against one with it, the post-quantum half stands alone.
+
 ## Install
 
 QuantumSSH is alpha software and has had no security audit yet: it is not for production before Phase 3.
@@ -108,14 +135,14 @@ We are deliberately not trying to be:
 ### Phase 0 — Foundation (complete)
 - ✅ Manifesto, README, governance model
 - ✅ Threat model document — see [`docs/threat-model.md`](./docs/threat-model.md); structural changes go through the RFC process from here.
-- ✅ SSH stack foundation decision — **greenfield on audited primitive crates**, not `russh`; decided and accepted in [RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md) (2026-06-10, [#9](https://github.com/gonzafg2/quantumssh/issues/9)).
+- ✅ SSH stack foundation decision — **greenfield on existing primitive crates**, not `russh`; decided and accepted in [RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md) (2026-06-10, [#9](https://github.com/gonzafg2/quantumssh/issues/9)).
 
 Phase 0 also delivered the project's supporting infrastructure (DNS with DNSSEC, TLS with HSTS preload submission, inbound email forwarding, a published project PGP key, branch protection on `main` enforcing signed commits, and CI scaffolding) and the initial ADR catalog. See [`docs/infrastructure.md`](./docs/infrastructure.md) for the current state, [`docs/operations.md`](./docs/operations.md) for independent verification recipes, and [`docs/adr/`](./docs/adr/) for the decision records (the catalog has grown with Phase 1 and Phase 2).
 
 ### Phase 1 — Walking skeleton (complete)
 Tracked in [#9](https://github.com/gonzafg2/quantumssh/issues/9) (closed). Stack and tooling decisions are Accepted:
 
-- **Stack:** greenfield SSH-2 transport, KEX, auth, and channel layers on audited primitive crates (`ml-kem`, `x25519-dalek`, `ed25519-dalek`, `chacha20` + `poly1305`, `aes-gcm`) — no `russh` dependency ([RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md)).
+- **Stack:** greenfield SSH-2 transport, KEX, auth, and channel layers on existing primitive crates (`ml-kem`, `x25519-dalek`, `ed25519-dalek`, `chacha20` + `poly1305`, `aes-gcm`) — no `russh` dependency ([RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md)). Which of them have had an audit is under [What vouches for the primitives](#what-vouches-for-the-primitives).
 - **Workspace:** `crates/quantumssh` (binary) + `crates/quantumssh-core` (library), `unsafe_code = "forbid"` workspace-wide ([ADR-0017](./docs/adr/0017-phase-1-workspace-topology-two-crates-flat.md), [ADR-0018](./docs/adr/0018-phase-1-unsafe-code-forbid-workspace.md)).
 - **ML-KEM-768 crate:** `RustCrypto/ml-kem` ([ADR-0019](./docs/adr/0019-phase-1-ml-kem-crate-rustcrypto.md)).
 - **CI interop gate:** every PR exercises a real OpenSSH 10.x client end-to-end ([ADR-0020](./docs/adr/0020-phase-1-ci-openssh-interop-gate.md)).
@@ -192,7 +219,7 @@ We owe the community honesty about what already exists in this space. Several pr
 
 **OpenSSH** is the mature, dominant implementation. Written in C, actively maintained, and integrating PQ key exchange (`mlkem768x25519-sha256` is the default in 10.0+). It carries 25 years of legacy by design — a feature for compatibility, a burden for security. QuantumSSH is not a replacement for OpenSSH; it is an alternative with different tradeoffs.
 
-**`russh`** is a Rust library implementing the SSH protocol, both client and server primitives. QuantumSSH does not depend on `russh` as a crate — Phase 1 implements the SSH-2 protocol layers greenfield, on audited cryptographic primitive crates ([RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md)). `russh` is the closest reference implementation we read while building, and that role is acknowledged in RFC-0003 §"What does not change": the project's protocol work in Rust is a teaching artifact, not a competitor.
+**`russh`** is a Rust library implementing the SSH protocol, both client and server primitives. QuantumSSH does not depend on `russh` as a crate — Phase 1 implements the SSH-2 protocol layers greenfield, on existing cryptographic primitive crates ([RFC-0003](./docs/rfcs/0003-phase-1-ssh-stack-greenfield-vs-russh.md)). `russh` is the closest reference implementation we read while building, and that role is acknowledged in RFC-0003 §"What does not change": the project's protocol work in Rust is a teaching artifact, not a competitor.
 
 **Open Quantum Safe (`liboqs`, `liboqs-rust`)** at the University of Waterloo provides the post-quantum primitives that make this kind of project possible at all. Their `openssh` fork is research-oriented and based on older OpenSSH. QuantumSSH does not depend on `liboqs`: [ADR-0019](./docs/adr/0019-phase-1-ml-kem-crate-rustcrypto.md) chose RustCrypto's pure-Rust `ml-kem` over `liboqs-rust` (C bindings). Their work made the field legible for everyone building on it; we do not fork their SSH.
 

@@ -7,9 +7,21 @@
 - **Roadmap issue:** [`#9`](https://github.com/gonzafg2/quantumssh/issues/9) (Phase 1 / Hito 1)
 - **Implementation PR:** TBD
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-05** ([PR #NNN](https://github.com/gonzafg2/quantumssh/pull/NNN)): the
+>   Summary, the Guide-level explanation and §"What greenfield is not"
+>   called the primitive crates "audited" without qualification. That
+>   was wrong at acceptance, and this RFC said so itself: §"What
+>   greenfield is not" gives `RustCrypto/ml-kem` NIST ACVP conformance
+>   tests in place of a public audit, and §"Prior art" cites the
+>   finding that no Rust ML-KEM implementation has one. The three
+>   passages now say "existing". The decision is unchanged. Which
+>   crates have an audit is in [`README.md`](../../README.md#what-vouches-for-the-primitives).
+
 ## Summary
 
-Phase 1's walking skeleton needs a foundation: either we depend on the existing [`russh`](https://github.com/Eugeny/russh) crate for the SSH-2 wire and KEX layers, or we implement those layers ourselves on top of audited cryptographic primitive crates (`ml-kem`, `x25519-dalek`, `ed25519-dalek`, `chacha20poly1305`, `aes-gcm`).
+Phase 1's walking skeleton needs a foundation: either we depend on the existing [`russh`](https://github.com/Eugeny/russh) crate for the SSH-2 wire and KEX layers, or we implement those layers ourselves on top of existing cryptographic primitive crates (`ml-kem`, `x25519-dalek`, `ed25519-dalek`, `chacha20poly1305`, `aes-gcm`).
 
 The [`README.md`](../../README.md) roadmap entry for Phase 0 records a *tentative* preference for `russh` and explicitly defers the formal decision to this RFC. The adversarial analysis behind this RFC examined three options against the MANIFIESTO commitments; this RFC proposes that we adopt the **greenfield-modular** option (A), with the **`russh`-with-mitigations** option (B) named as a documented fallback only if a future constraint forces the trade. The full comparison and its evidence are presented in this document.
 
@@ -38,7 +50,7 @@ That clears the path to recommend the option the MANIFIESTO actually points at.
 
 ## Guide-level explanation
 
-This RFC proposes that Phase 1 be built as a **greenfield-modular** SSH server on top of audited cryptographic primitive crates. The proposed stack:
+This RFC proposes that Phase 1 be built as a **greenfield-modular** SSH server on top of existing cryptographic primitive crates. The proposed stack:
 
 ```toml
 # crates/quantumssh-core/Cargo.toml — primitive layer
@@ -90,7 +102,7 @@ Operationally, nothing for end users — Phase 1 has no users yet. For project c
 
 ### What greenfield is not
 
-Greenfield here does **not** mean "implement ChaCha20-Poly1305 in Rust." It means "implement the SSH-2 transport, KEX, authentication, and channel layers in Rust, on top of audited primitive crates." The boundary is precise:
+Greenfield here does **not** mean "implement ChaCha20-Poly1305 in Rust." It means "implement the SSH-2 transport, KEX, authentication, and channel layers in Rust, on top of existing primitive crates." The boundary is precise:
 
 - **In scope for QuantumSSH code:** SSH binary packet protocol, KEXINIT negotiation, hybrid KEX message flow, transport-layer encryption/MAC framing, key derivation per RFC 4253 §7, host-key signing and verification, public-key authentication per RFC 4252, the RFC 4254 channel layer subset documented in ADR-TBD ("scope of single-command execution"), and structured logging via `tracing`.
 - **Out of scope for QuantumSSH code:** any cryptographic primitive. ML-KEM, X25519, Ed25519, ChaCha20-Poly1305, AES-GCM, SHA-2, HMAC, and constant-time comparison all come from existing crates with public audits or, in `RustCrypto/ml-kem`'s case, NIST ACVP conformance tests.
