@@ -606,6 +606,38 @@ any `Host`: the option applies only to the lines after it. Homebrew's
 `ssh` does not read passphrases from the Keychain either;
 `/usr/bin/ssh-add --apple-load-keychain` loads them into the agent.
 
+### Pin what the client accepts for this server
+
+The server offers one host-key algorithm and one key exchange. A client
+that accepts only those for this host loses nothing, and refuses
+anything else that answers at that name. In `~/.ssh/config`:
+
+```
+Host qssh.example.org
+    HostKeyAlgorithms ssh-mldsa44-ed25519
+    KexAlgorithms mlkem768x25519-sha256
+    StrictHostKeyChecking yes
+```
+
+- **`HostKeyAlgorithms`.** The client accepts only the composite host
+  key for this host. A server or an impostor that presents an Ed25519
+  key fails to negotiate, even if an Ed25519 entry for this name is
+  still in `known_hosts`, from before the switch to the composite key
+  (step 5) or from another SSH server on the host. Forging Ed25519 alone
+  is then not enough.
+- **`KexAlgorithms`.** The client never negotiates a classical key
+  exchange for this host. A server that does not offer the hybrid
+  exchange fails to negotiate. Otherwise X25519 alone would protect the
+  session, and a quantum computer could later decrypt a recording of it.
+- **`StrictHostKeyChecking yes`.** The client refuses a host key it does
+  not already trust, instead of asking. Add the key to `known_hosts`
+  before the first connection, from its `.pub` line (step 3). The
+  default asks, and `accept-new` trusts whatever answers first.
+
+These options do not cover user authentication, which stays
+`ssh-ed25519` until a release after `0.5.0` accepts composite user keys
+([RFC-0025](rfcs/0025-post-quantum-user-keys.md)).
+
 ## 11. Windows through WSL2
 
 QuantumSSH does not run natively on Windows. On Windows 10 or 11, run it
