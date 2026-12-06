@@ -1,7 +1,7 @@
 # RFC 0025: Post-quantum user keys — `ssh-mldsa44-ed25519` for user authentication
 
 - **Status:** Draft
-- **Authors:** Gonzalo Fleming Garrido, from a draft written by Claude Code at his request
+- **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-05
 - **Roadmap issue:** [#380](https://github.com/gonzafg2/quantumssh/issues/380), which tracks this decision. Phase 3 ([#248](https://github.com/gonzafg2/quantumssh/issues/248)) has no item for it; §5 proposes where it goes.
 - **Implementation PR:** TBD. Nothing is implemented until this RFC is accepted.
@@ -22,9 +22,10 @@ policies are set out:
 - **D.** C, with a configuration key that lets an operator refuse
   `ssh-ed25519` before the window closes.
 
-The RFC recommends **D**, and that the window open in the first
-release after `0.5.0`, so that `0.5.0` is the audited code, unless
-the audit can cover the change. Removing `ssh-ed25519` is a breaking
+The RFC recommends **D**, and the project lead chose it on the pull
+request on 2026-12-06. The window opens in the first release after
+`0.5.0`, so that `0.5.0` is the audited code, unless the audit can
+cover the change. Removing `ssh-ed25519` is a breaking
 change of the negotiation profile and takes its own RFC
 ([RFC-0015](0015-negotiation-profile-v1.md) §3). This RFC decides
 that the removal will happen and sets limits for its date. The key
@@ -102,6 +103,21 @@ day that is depends on the mode:
    which primitive is weak. A composite does not, as long as the
    fault is confined to one half. The halves share one thing, the
    SHA-512 hash of the message.
+
+   NSA's advisory of the same week, *Immediate Actions to Push Toward
+   Post-Quantum* (PP-26-4956, December 2026,
+   <https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF>),
+   asks organizations to inventory where cryptography is used, SSH
+   among the protocols it names, and to record the algorithms that
+   neither CNSA 2.0 nor CNSA 1.0 approves. EdDSA is on its list. The
+   list follows from CNSA, which never approved EdDSA; it does not
+   say EdDSA is broken. Its interim answer, CNSA 1.0, is RSA, or ECDH
+   and ECDSA over P-384. RSA and ECDSA over NIST curves are on the
+   zero-legacy floor ([RFC-0011](0011-zero-legacy-floor-reconciliation.md)),
+   and a classical-only key exchange is what the second commitment
+   rejects. What it does ask applies here: after an upgrade, "Do not
+   leave non-PQC defaults in place." A server that keeps `ssh-ed25519`
+   for user keys with no end date would do that.
 4. **The project's own claim.** A server that calls itself
    post-quantum-first should not have a login a quantum computer
    could forge.
@@ -115,7 +131,7 @@ fingerprint.
 
 ## Guide-level explanation
 
-This section describes policy D, the recommended one.
+This section describes policy D, the one chosen.
 
 ### A user
 
@@ -421,7 +437,8 @@ after `0.5.0`.** The second order is better if a funder agrees to
 it, and only the maintainer knows where those conversations stand.
 The first is the one this RFC advises against. The cost of the
 recommendation is that the first production candidate has a classical
-login. Threat model §7 and the README already say so.
+login. Threat model §7 and the README already say so. The project lead
+chose D on the pull request on 2026-12-06.
 
 ### 6. The frozen contracts
 
@@ -564,36 +581,33 @@ Not in this RFC's pull request. Once the RFC is accepted:
 
 ## Unresolved questions
 
-1. **The policy: A, B, C or D.** The decision this RFC asks for.
-2. **Sequencing against the audit** (§5). Whether a funder would
+1. **Sequencing against the audit** (§5). Whether a funder would
    scope the change is known to the maintainer and not to this
    draft.
-3. **The window's limits.** 90 days and twelve months are a proposal.
-4. **The switch.** Its name, whether a command-line flag mirrors it,
+2. **The window's limits.** 90 days and twelve months are a proposal.
+3. **The switch.** Its name, whether a command-line flag mirrors it,
    and whether a server with it set still carries profile version 1
    (§6).
-5. **The log field.** Its name, and whether `auth.failed` carries it
+4. **The log field.** Its name, and whether `auth.failed` carries it
    too. Left to the implementing ADR.
-6. **After the window, fail the load or skip the line.** This RFC
+5. **After the window, fail the load or skip the line.** This RFC
    proposes failing the load, the rule for every unsupported key type
    today, and what ADR-0050 §4 did to an `ssh-ed25519` line in the CA
    file at the host-key cut-over. In account mode one account's file
    then stops the whole server. Skipping with a warning keeps the
    server up and can leave an account with no key.
-7. **Reused key material** (§2). Whether the server refuses the load
+6. **Reused key material** (§2). Whether the server refuses the load
    or warns, and whether it compares across the key files of
    different accounts.
-8. **The reading of RFC-0016** in §6.
-9. **A check mode for key files**, so that an operator can test a
+7. **The reading of RFC-0016** in §6.
+8. **A check mode for key files**, so that an operator can test a
    file without a restart. It would be a new feature, and this RFC
    does not propose it.
-10. **The draft and the client** are checked again when the
-    implementation starts: the draft's revision, the client's
-    release, and the draft name each side cites. OpenSSH 10.6's
-    source cites `draft-miller-sshm-mldsa44-ed25519-composite-sigs-00`
-    and `composite.rs` cites `draft-ietf-sshm-composite-sigs-00`.
-11. **The Authors line.** Every accepted RFC names the maintainer
-    alone.
+9. **The draft and the client** are checked again when the
+   implementation starts: the draft's revision, the client's
+   release, and the draft name each side cites. OpenSSH 10.6's
+   source cites `draft-miller-sshm-mldsa44-ed25519-composite-sigs-00`
+   and `composite.rs` cites `draft-ietf-sshm-composite-sigs-00`.
 
 ## Future possibilities
 
