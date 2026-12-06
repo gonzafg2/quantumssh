@@ -59,7 +59,8 @@ The eighteen runs reported 31 findings. They make 30 rows below:
   [#371](https://github.com/gonzafg2/quantumssh/pull/371) in `0.4.3`
   stands.
 - [#376](https://github.com/gonzafg2/quantumssh/issues/376) tracked
-  those 13 rows, and was closed on 2026-12-06.
+  these 13 rows, the twelve above and AIR-006, and was closed on
+  2026-12-06.
 - **`v0.4.1` was tagged on 2026-12-04 but not released.** Its release
   run failed, so the version is consumed (RFC-0017 §4). Its fixes
   shipped in `0.4.2`.
@@ -142,7 +143,7 @@ tools and the triage passes rated differently.
 | AIR-009 | 2, `crates/quantumssh-core/src/cert.rs:331` | A certificate's options and extensions are not checked for lexical order, duplicates or empty names. No outcome changes today. | agy 2 (Informational) | Informational | holds | [#387](https://github.com/gonzafg2/quantumssh/pull/387), unreleased |
 | AIR-010 | 2, `crates/quantumssh-core/src/auth.rs:729` | `auth_signed_data` grows its buffer after writing the session identifier, so a copy can be freed unerased. The session identifier is not a secret. | agy 2 (Informational) | Informational | holds | [#379](https://github.com/gonzafg2/quantumssh/pull/379), unreleased |
 | AIR-011 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:360` | The account-mode launcher reaped with a blocking wait. A session that traced its own leader could stall the launcher for every account. In service-account mode, the same trace kept a server thread spinning. | agy 3 (High) | High | holds | [GHSA-8g6w-4fj5-qj6j](https://github.com/gonzafg2/quantumssh/security/advisories/GHSA-8g6w-4fj5-qj6j); [#354](https://github.com/gonzafg2/quantumssh/pull/354), `0.4.2` |
-| AIR-012 | 3, `crates/quantumssh/src/account_mode.rs:30` | The account-mode network server keeps the launcher's kernel session keyring; only the session helpers join a new one. | agy 3 (Low) | Low | holds | [#391](https://github.com/gonzafg2/quantumssh/pull/391), unreleased, under [RFC-0024](https://github.com/gonzafg2/quantumssh/pull/366) and ADR-0094 |
+| AIR-012 | 3, `crates/quantumssh/src/account_mode.rs:30` | The account-mode network server keeps the launcher's kernel session keyring; only the session helpers join a new one. | agy 3 (Low) | Low | holds | [#391](https://github.com/gonzafg2/quantumssh/pull/391), unreleased, under [RFC-0024](../../rfcs/0024-the-network-server-joins-a-session-keyring-of-its-own.md) and [ADR-0094](../../adr/0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md) |
 | AIR-013 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:380` | `kill_group` signals the process group before the leader. A kill that arrives before the helper's `setsid` can leave a descendant running. | agy 3 (Low) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
 | AIR-014 | 3, `crates/quantumssh-core/src/launcher/runtime.rs:59` | The launcher keeps its copy of the listening socket, which ADR-0066 §2 says it closes. | agy 3 (Informational) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
 | AIR-015 | 3, `crates/quantumssh/src/account_mode.rs:191` | The network server reads each account's key file with no check of its own; only the launcher's check as root covers it, unlike what ADR-0066 §2 says. | agy 3 (Informational) | Informational | holds | [#381](https://github.com/gonzafg2/quantumssh/pull/381), unreleased |
