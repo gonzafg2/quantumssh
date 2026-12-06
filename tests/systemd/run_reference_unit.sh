@@ -28,6 +28,16 @@ fail() {
     exit 1
 }
 
+# The IDs of the session keyrings the service account owns, sorted, from
+# /proc/keys read as that account: it lists the keys its reader may view.
+# setpriv runs no PAM, so pam_keyinit adds none.
+service_keyrings() {
+    [ -r /proc/keys ] || fail "no /proc/keys"
+    setpriv --reuid quantumssh --regid quantumssh --clear-groups cat /proc/keys \
+        | awk -v uid="$(id -u quantumssh)" '$6 == uid && $8 == "keyring" && $9 == "_ses:" { print $1 }' \
+        | sort
+}
+
 # Install, as docs/deployment.md describes.
 useradd --system --create-home --home-dir /var/lib/quantumssh \
     --shell /usr/sbin/nologin quantumssh
@@ -178,6 +188,8 @@ ALICE=(ssh -i "$WORK/alice" -p "$PORT"
     -o LogLevel=ERROR)
 
 # 6. The unit runs, and a session runs as its account, in its home.
+# The session keyrings the service account owns before the start, for 7a.
+service_keyrings_before="$(service_keyrings)"
 systemctl start quantumssh || fail "account mode: start"
 [ "$(systemctl is-active quantumssh)" = active ] || fail "account mode: not active after start"
 invocation="$(systemctl show -p InvocationID --value quantumssh)"
@@ -216,6 +228,17 @@ case "$nnp" in
     *) fail "NoNewPrivs set in an account session: '$nnp'" ;;
 esac
 echo "ok: systemd_account_processes"
+
+# 7a. The network server joins a session keyring of its own, as the
+# service account, in place of the launcher's (ADR-0094). The unit's
+# keyring is root's, because the launcher runs as root, so the start
+# adds exactly one session keyring the service account owns: the
+# server's.
+new_keyrings="$(comm -13 <(printf '%s\n' "$service_keyrings_before") \
+    <(printf '%s\n' "$(service_keyrings)") | grep -c . || true)"
+[ "$new_keyrings" = 1 ] \
+    || fail "the network server joined no session keyring of its own: $new_keyrings new ones owned by quantumssh, want 1"
+echo "ok: systemd_account_server_keyring"
 
 # 8. Reload is refused here too.
 if systemctl reload quantumssh 2>/dev/null; then

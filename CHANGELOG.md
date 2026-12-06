@@ -66,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release's static-link check now fails when `readelf` or `otool`
   fails, or when `otool` lists no library, as it is documented to. A
   tool that failed let the check pass (AIR-026).
+- In account mode, the network server now joins a kernel session
+  keyring of its own before it serves, as each session already does
+  ([ADR-0094](docs/adr/0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md)).
+  It kept the keyring the launcher was started with: under the shipped
+  unit, the unit's own, which root owns. Where only joining a keyring
+  is denied, account mode now does not start, and says why in the
+  journal. Where `keyctl` is blocked as a whole, as in a default Docker
+  container, nothing changes (AIR-012).
 
 ## [0.4.3] - 2026-12-05
 

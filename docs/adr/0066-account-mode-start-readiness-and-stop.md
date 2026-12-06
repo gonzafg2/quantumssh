@@ -1,6 +1,6 @@
 # ADR 0066: Account-mode start, readiness and stop: the launcher starts the network server, relays readiness, and forwards the stop
 
-- **Status:** Accepted
+- **Status:** Accepted; §2's sequence for the network server gains step 2a, a session keyring of its own, by [ADR-0094](0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md)
 - **Date:** 2026-11-25 (accepted with the implementing PR [#306](https://github.com/gonzafg2/quantumssh/pull/306); drafted 2026-11-24)
 - **Deciders:** Project lead
 - **Related:**

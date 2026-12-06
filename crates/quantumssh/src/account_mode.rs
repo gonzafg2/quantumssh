@@ -22,7 +22,8 @@ pub const SERVICE_ACCOUNT: &str = "quantumssh";
 
 /// The network server's first steps under the launcher, before any thread
 /// exists (ADR-0066 §2): `no_new_privs`, the check of its own privileges,
-/// and the listening socket from stdin.
+/// a session keyring of its own (ADR-0094), and the listening socket from
+/// stdin.
 ///
 /// # Errors
 ///
@@ -30,6 +31,11 @@ pub const SERVICE_ACCOUNT: &str = "quantumssh";
 pub fn server_preflight() -> Result<std::net::TcpListener, String> {
     rustix::thread::set_no_new_privs(true).map_err(|e| format!("no_new_privs: {e}"))?;
     check_unprivileged()?;
+    // ADR-0094: in place of the launcher's, after step 2's check proved
+    // it cannot regain root, and under ADR-0074 §2's rule.
+    if !quantumssh_core::session_helper::own_session_keyring() {
+        return Err("cannot join a session keyring of its own (ADR-0094)".to_string());
+    }
     let stdin = io::stdin();
     let fd = receive_listener(stdin.as_fd()).map_err(|e| format!("listener: {e}"))?;
     Ok(std::net::TcpListener::from(fd))
