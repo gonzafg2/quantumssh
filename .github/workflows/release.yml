@@ -52,14 +52,15 @@ jobs:
           git fetch --no-tags --force origin "refs/tags/$tag:refs/tags/$tag"
           [ "$(git cat-file -t "refs/tags/$tag")" = tag ] \
             || { echo "::error::$tag is not an annotated tag"; exit 1; }
-          # The key and the pin set come from main, never from the tag's own
-          # tree (ADR-0053 §2).
+          # The key, the pin set and the check itself come from main, never
+          # from the tag's own tree (ADR-0053 §2, AIR-028).
           GNUPGHOME="$(mktemp -d)"
           export GNUPGHOME
           git show origin/main:keys/security.asc | gpg --batch --quiet --import
           git show origin/main:keys/release-keys.txt > "$RUNNER_TEMP/release-keys.txt"
+          git show origin/main:scripts/release/pinned-signature-check.sh > "$RUNNER_TEMP/pinned-signature-check.sh"
           status="$(git verify-tag --raw "$tag" 2>&1 || true)"
-          bash scripts/release/pinned-signature-check.sh "$RUNNER_TEMP/release-keys.txt" <<<"$status"
+          bash "$RUNNER_TEMP/pinned-signature-check.sh" "$RUNNER_TEMP/release-keys.txt" <<<"$status"
 
   build:
     name: build (${{ matrix.target }})
@@ -437,21 +438,32 @@ jobs:
           pattern: gate-digests-*
           path: gates
 
-      - name: Every tarball is the one the gates ran
+      # Each gate's record is the line of the tarball of the target it
+      # runs, byte for byte; the union of the records would not show a
+      # record that names another gate's tarball (AIR-027). The list is
+      # scripts/release/check-gate-records.sh's, which the maintainer's
+      # check runs (ADR-0054 §4 step 5).
+      - name: Every tarball is the one its gates ran
         run: |
           set -euo pipefail
           (cd dist && sha256sum quantumssh-*.tar.gz) | LC_ALL=C sort > built.txt
           [ "$(wc -l < built.txt)" -eq 3 ] || { echo "::error::expected three tarballs"; cat built.txt; exit 1; }
-          records=(gates/*/gate-digests.txt)
-          [ "${#records[@]}" -eq 4 ] || { echo "::error::expected four gate records, found ${#records[@]}"; exit 1; }
-          for record in "${records[@]}"; do
-            if [ "$(wc -l < "$record")" -ne 1 ] || ! grep -qxFf "$record" built.txt; then
-              echo "::error::$record does not match a built tarball"; cat "$record"; exit 1
+          gates='gate-digests-interop-ubuntu-24.04 x86_64-unknown-linux-musl
+          gate-digests-interop-ubuntu-24.04-arm aarch64-unknown-linux-musl
+          gate-digests-interop-macos aarch64-apple-darwin
+          gate-digests-systemd x86_64-unknown-linux-musl'
+          want="$(while read -r gate _; do printf '%s\n%s\n' "$gate" "$gate/gate-digests.txt"; done <<<"$gates" | LC_ALL=C sort)"
+          have="$(cd gates && find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort)"
+          [ "$have" = "$want" ] \
+            || { echo "::error::the gate records are not exactly the four gates'"; diff <(echo "$want") <(echo "$have") || true; exit 1; }
+          while read -r gate target; do
+            record="gates/$gate/gate-digests.txt"
+            line="$(grep -E -- "  quantumssh-[^ ]+-$target\.tar\.gz\$" built.txt)"
+            [ "$(wc -l <<<"$line")" -eq 1 ] || { echo "::error::no single built tarball for $target"; exit 1; }
+            if [ ! -f "$record" ] || [ -L "$record" ] || ! cmp -s "$record" <(printf '%s\n' "$line"); then
+              echo "::error::$gate did not record the $target tarball"; cat "$record"; exit 1
             fi
-          done
-          cat "${records[@]}" | LC_ALL=C sort -u > gated.txt
-          cmp -s built.txt gated.txt \
-            || { echo "::error::a tarball no gate ran"; diff built.txt gated.txt || true; exit 1; }
+          done <<<"$gates"
 
       - name: Attest the tarballs and the SBOM
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -514,12 +526,23 @@ jobs:
           sha256sum -- "${files[@]}" | LC_ALL=C sort -k2 > ../SHA256SUMS
           cat ../SHA256SUMS
 
+      # Each record goes into a code fence, so it must stay inside one:
+      # printable ASCII lines, each ending with a newline, and no backtick
+      # (ADR-0098, AIR-029). The text and the rule are
+      # scripts/release/release-notes.sh's, whose output the maintainer's
+      # check requires the draft's notes to be (ADR-0054 §4 step 7).
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          for f in build-env/build-env-*.txt; do
+            if [ ! -s "$f" ] || [ -n "$(tail -c1 "$f")" ] || LC_ALL=C grep -q '[^ -~]' "$f" || grep -qF '`' "$f"; then
+              echo "::error::$f must be printable ASCII lines, each ending with a newline, with no backtick"
+              exit 1
+            fi
+          done
           case "$TAG" in
             v*) title="QuantumSSH ${TAG#v}" ;;
             *) title="Rehearsal $TAG" ;;

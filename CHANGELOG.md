@@ -18,8 +18,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-O extension:` with no name; re-sign without the option. No
   certificate this server accepted granted anything different because
   of it (AIR-009, stage 1 of the Phase-3 audit).
+- The release workflow now refuses a build-environment record that
+  could close its code fence in the draft's notes, and
+  `scripts/verify-release.sh` gains a step 7: the draft's notes must be
+  exactly what the workflow writes from the run's records, before
+  signing and again before publishing
+  ([ADR-0098](docs/adr/0098-check-the-release-drafts-notes-and-keep-each-build-environment-record-inside-its-code-fence.md)).
+  Printing `ready to sign` becomes step 8 (AIR-029).
 
 ### Fixed
+
+- The release workflow's `attest` job and step 5 of
+  `scripts/verify-release.sh` now require each gate's digest record to
+  be the `SHA256SUMS` line of the tarball that gate runs. They compared
+  the union of the records, so a record naming another gate's tarball
+  passed (AIR-027).
+- The release workflow's `precheck` job now runs the pinned signature
+  check from `main`, as it already took the key and the pin set from
+  there. It ran the tagged commit's copy of the check (AIR-028).
 
 - A very long `server.drain_timeout` broke the drain in two ways. A
   drain past 2^64 microseconds, about 584,000 years, made the systemd
