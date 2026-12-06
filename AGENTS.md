@@ -61,7 +61,7 @@ warnings.
 
 - **`unsafe_code = "forbid"`** workspace-wide. No first-party `unsafe`, no
   `#[allow]` escape. Dependencies may contain `unsafe` — that's the
-  primitive layer, whose audit status `README.md` states.
+  primitive layer. `README.md` states what is known of its audits.
 - **No legacy crypto.** SSH-1, RSA, DSA, ECDSA-NIST, CBC modes,
   `diffie-hellman-group1/14-sha1`, `ssh-rsa`, password auth, and compression
   are *not compiled in*, not merely configured off. That list is the

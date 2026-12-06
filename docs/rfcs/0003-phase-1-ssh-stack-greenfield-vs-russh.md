@@ -14,13 +14,19 @@
 >   called the primitive crates "audited" without qualification, and
 >   the last of them also said that every primitive but ML-KEM came
 >   from "existing crates with public audits". That was wrong at
->   acceptance. The same section gave `RustCrypto/ml-kem` NIST ACVP
->   conformance tests in place of a public audit, §"Prior art" cites
->   the finding that no Rust ML-KEM implementation has one, and the
->   `sha2` and `subtle` crates state none. The first three passages
->   now say "existing". The fourth says what `RustCrypto/ml-kem` has
->   and leaves the rest to [`README.md`](../../README.md#what-vouches-for-the-primitives).
->   The decision is unchanged.
+>   acceptance, by the RFC's own account: the same section gave
+>   `RustCrypto/ml-kem` NIST ACVP conformance tests in place of a
+>   public audit, and §"Prior art" cites the finding that no Rust
+>   ML-KEM implementation has one. No public audit of `sha2` is known
+>   to the project either. "Audited" described the crates and was not
+>   what selected them: the RFC chose `ml-kem` knowing it had no
+>   audit. The first three passages now say "existing". The fourth
+>   says what `RustCrypto/ml-kem` has and leaves the rest to
+>   [`README.md`](../../README.md#what-vouches-for-the-primitives).
+>   Left as written, to be read with this note: "audited fiat-crypto
+>   backend" and "vetted primitive crates" in the comparison table,
+>   and "reuse audited cryptographic crates" in the rationale. The
+>   decision is unchanged.
 
 ## Summary
 
