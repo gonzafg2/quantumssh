@@ -237,7 +237,7 @@ them.
 - The certified key may be the composite, in a certificate of type
   `ssh-mldsa44-ed25519-cert`. The request signature is then a
   composite signature by the certified key.
-- The CA stays composite-only (ADR-0050 §3).
+- The CA stays composite-only (ADR-0050 §4).
 - A certificate of a composite key signed by a composite CA is about
   5.4 kB before principals and options, inside `CERT_BLOB_BOUND`
   (16 KiB).
@@ -349,8 +349,8 @@ Not in this RFC's pull request. Once the RFC is accepted:
 
 - **It changes pre-authentication code after the audit's freeze.**
   [ADR-0096](../adr/0096-freeze-v0.4.3-for-the-independent-audit.md)
-  froze `v0.4.3` for the independent audit, and "later changes are
-  outside the audit". The user-authentication path is in the surface
+  froze `v0.4.3` for the independent audit: "Later changes are
+  outside the audit." The user-authentication path is in the surface
   the threat model trusts most.
 - **An unaudited ML-DSA implementation is reached by more peers.**
   `ml-dsa` has no independent audit
@@ -436,8 +436,9 @@ Not in this RFC's pull request. Once the RFC is accepted:
    too. Left to the implementing ADR.
 6. **After the window, fail the load or skip the line.** §Guide-level
    proposes failing the load, the rule for every unsupported key type
-   today. Skipping with a warning keeps the server up and can leave
-   it with no key.
+   today, and what ADR-0050 §4 did to an `ssh-ed25519` line in the CA
+   file at the host-key cut-over. Skipping with a warning keeps the
+   server up and can leave it with no key.
 7. **The draft's revision and the client's release** are checked
    again when the implementation starts.
 
