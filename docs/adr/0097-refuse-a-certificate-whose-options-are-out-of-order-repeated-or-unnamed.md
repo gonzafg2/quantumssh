@@ -1,7 +1,7 @@
 # ADR 0097: Refuse a certificate whose options or extensions are out of order, repeated or unnamed
 
-- **Status:** Proposed
-- **Date:** 2026-12-06 (drafted 2026-12-06)
+- **Status:** Accepted
+- **Date:** 2026-12-06 (accepted with the implementing PR [#387](https://github.com/gonzafg2/quantumssh/pull/387); drafted 2026-12-06)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0050](0050-accept-openssh-user-certificates.md) §5, check 1. Its options and extensions still parse as name and data string pairs. Within each field, the names must now also be non-empty and in strictly increasing byte order.
