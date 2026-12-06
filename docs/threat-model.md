@@ -1887,7 +1887,8 @@ dynamic definition of "legacy" — is
 [RFC-0007](rfcs/0007-cryptographic-primitive-migration-procedure.md).
 
 **Position as of 2026-12-05.** Two publications bear on this section.
-It cites only what the project could read at the source (§9).
+It cites only what the project could read at the source (§9). Three
+documents it does not yet take into account are named after them.
 
 *The November 2026 lattice papers.* On 2026-11-30 Anthropic published
 four papers on lattice problems, with a Lean formalization of their
@@ -1933,6 +1934,22 @@ nothing here by itself. If the primitive is a classical public-key
 one, this is where a break would land in this server: the key
 exchange and host authentication each pair their classical primitive
 with a post-quantum half, and user authentication does not (§7).
+
+*Not yet taken into account.* When this entry was written the project
+had not read three documents that bear on it:
+
+- the NSA advisory of 2026-12-02 on the transition to post-quantum
+  cryptography, which the joint statement links;
+- the CISA joint statement that the same statement links;
+- the Cryptography Incident Review Group's assessment of the lattice
+  papers, dated 2026-11-30.
+
+Press reports, which the project has not checked, say that the first
+names ML-KEM-1024 and ML-DSA-87 and that the third recommends the
+highest security level an application can support. If any of the
+three recommends a higher parameter set outside national security
+systems, item 1 below has already happened, and this entry and §8.7
+are revised together. This paragraph goes when they have been read.
 
 **What would change the profile.** Each item is an event that can be
 observed. None changes the profile from this document: each one
