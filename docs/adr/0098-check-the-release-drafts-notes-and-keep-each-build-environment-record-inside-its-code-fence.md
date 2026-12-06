@@ -1,7 +1,7 @@
 # ADR 0098: Check the release draft's notes, and keep each build-environment record inside its code fence
 
-- **Status:** Proposed
-- **Date:** 2026-12-06 (drafted 2026-12-06)
+- **Status:** Accepted
+- **Date:** 2026-12-06 (accepted with the implementing PR [#389](https://github.com/gonzafg2/quantumssh/pull/389); drafted 2026-12-06)
 - **Deciders:** Project lead
 - **Related:**
   - Refines [ADR-0054](0054-release-artifact-integrity.md) §4, the maintainer's check. A new step 7 compares the draft's notes before `ready to sign`, which becomes step 8, and the `--publish` form repeats it. [ADR-0080](0080-the-maintainer-rebuilds-the-linux-tarballs-before-signing.md)'s step 6 keeps its number.
@@ -197,9 +197,22 @@ would still need a reader. The notes are where ADR-0053 §2 states them.
   required the published notes to be what `release-notes.sh` writes,
   and passed. The draft check of step 2 does not apply to a published
   release.
-- **A rehearsal** (ADR-0053 §4) runs the whole workflow and both forms'
-  checks once this ADR's PR is on `main`. Its run is recorded here when
-  the ADR is accepted.
+- **The rehearsal `rehearsal-adr0098-1`** (ADR-0053 §4), on `main` at
+  `ea3bb2f`, on 2026-12-06:
+  - release run
+    [47652791210](https://github.com/gonzafg2/quantumssh/actions/runs/47652791210)
+    passed every job, `attest` and `publish` included, and made a draft
+    of five assets;
+  - `verify-release.sh rehearsal-adr0098-1` passed every step and ended
+    with `rehearsal verified`. Step 5 bound each of the four gate
+    records to its target's line of `SHA256SUMS`, step 6 rebuilt both
+    Linux tarballs to the same bytes, and step 7 found the draft's notes
+    byte-identical to what `release-notes.sh` writes from the run's
+    three records;
+  - the draft and its tag were then deleted.
+
+  `--publish` refuses a rehearsal tag. Its step 7 is the same
+  `check_notes`, and runs first with the next release.
 
 ## Links
 
