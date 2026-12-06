@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A user certificate is now refused when the names in its critical
+  options or its extensions are not in byte order, repeat, or are empty,
+  as the certificate draft requires
+  ([ADR-0097](docs/adr/0097-refuse-a-certificate-whose-options-are-out-of-order-repeated-or-unnamed.md)).
+  `sshd` accepts such a certificate. `ssh-keygen -s` writes one when
+  given `-O extension:permit-pty`, which repeats a default, or
+  `-O extension:` with no name; re-sign without the option. No
+  certificate this server accepted granted anything different because
+  of it (AIR-009, stage 1 of the Phase-3 audit).
+
 ### Fixed
 
 - A very long `server.drain_timeout` broke the drain in two ways. A

@@ -56,7 +56,7 @@ behaviour that a document of this project states.
 | legacy_user_keys_refused | ADR-0050: `ssh-ed25519` is the only user signature algorithm, so RSA and ECDSA keys get nowhere | a client without RSA or ECDSA |
 | auth_attempt_budget | Threat model §5.3.1: the twelfth request that does not authenticate ends the connection with code 11 | never |
 | openssh_cert | ADR-0050 §8, ADR-0051: a user certificate from the trusted CA authenticates, and is logged | never |
-| openssh_cert_refusals | ADR-0050 §8: another principal, an expired certificate and an untrusted CA are refused | never |
+| openssh_cert_refusals | ADR-0050 §8, ADR-0097: another principal, an expired certificate, an untrusted CA, and extensions that repeat a name or leave one empty are refused | never |
 | exit_status_propagation | ADR-0023: `exit 3` reports 3 | never |
 | exit_signal | ADR-0038 §8: a command killed by a signal reports `exit-signal` | never |
 | stdin_round_trip | ADR-0023: 4 MiB sent to the command's stdin come back identical | never |

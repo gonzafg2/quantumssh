@@ -165,23 +165,32 @@ def main():
 
     # A structurally valid user certificate from the fixture CA, with a
     # signature of the right length that does not verify.
-    certificate = (
-        string(CERT_ALGORITHM)
-        + string(bytes(range(32)))  # nonce
-        + string(ED25519_PUBLIC)
-        + u64(1)  # serial
-        + u32(1)  # user certificate
-        + string(b"fuzz-key-id")
-        + string(string(b"fuzz"))  # principals
-        + u64(0)  # valid after
-        + u64(2**64 - 1)  # valid before
-        + string(b"")  # critical options
-        + string(string(b"permit-pty") + string(b""))  # extensions
-        + string(b"")  # reserved
-        + string(ca_blob)
-        + string(string(COMPOSITE_ALGORITHM) + string(bytes(COMPOSITE_SIGNATURE_LEN)))
+    def certificate(*extensions):
+        return (
+            string(CERT_ALGORITHM)
+            + string(bytes(range(32)))  # nonce
+            + string(ED25519_PUBLIC)
+            + u64(1)  # serial
+            + u32(1)  # user certificate
+            + string(b"fuzz-key-id")
+            + string(string(b"fuzz"))  # principals
+            + u64(0)  # valid after
+            + u64(2**64 - 1)  # valid before
+            + string(b"")  # critical options
+            + string(b"".join(string(name) + string(b"") for name in extensions))
+            + string(b"")  # reserved
+            + string(ca_blob)
+            + string(string(COMPOSITE_ALGORITHM) + string(bytes(COMPOSITE_SIGNATURE_LEN)))
+        )
+
+    write(seeds / "user_certificate/composite-ca", certificate(b"permit-pty"))
+    # ADR-0097: extension names out of byte order, repeated, or empty.
+    write(
+        seeds / "user_certificate/unordered-extensions",
+        certificate(b"permit-pty", b"permit-X11-forwarding"),
     )
-    write(seeds / "user_certificate/composite-ca", certificate)
+    write(seeds / "user_certificate/repeated-extension", certificate(b"permit-pty", b"permit-pty"))
+    write(seeds / "user_certificate/unnamed-extension", certificate(b"", b"permit-pty"))
 
     # SFTP: framed packets (uint32 length, then the packet).
     def sftp(packet):
