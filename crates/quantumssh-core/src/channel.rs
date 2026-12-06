@@ -573,7 +573,10 @@ impl Driver<'_> {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send,
     {
-        if self.credit_pending >= CREDIT_BATCH {
+        // Once either side's CLOSE is in, no credit is returned, as sshd's
+        // `channel_check_window` returns none then.
+        let closing = self.state == ChannelState::ServerClosed || self.early_close;
+        if !closing && self.credit_pending >= CREDIT_BATCH {
             let credit = self.credit_pending;
             let frame = build_window_adjust(self.peer_chan, credit);
             session.write_packet(&frame).await?;
@@ -616,6 +619,12 @@ impl Driver<'_> {
         }
         session.write_packet(&build_eof(self.peer_chan)).await?;
         session.write_packet(&build_close(self.peer_chan)).await?;
+        // The output is on the wire, so a PTY's master is released now: a
+        // process the leader left behind on the terminal is hung up here,
+        // not when the client's CLOSE comes (ADR-0038 §7).
+        if let Some(child) = self.child.as_mut() {
+            child.discard_output();
+        }
         self.state = ChannelState::ServerClosed;
         Ok(())
     }
@@ -829,6 +838,12 @@ impl Driver<'_> {
         };
         if recipient != LOCAL_CHANNEL {
             return Err(session.protocol_disconnect("unknown-channel").await);
+        }
+        // After our CLOSE a request has no sink, like data, and gets no
+        // reply, as sshd sends none once it has sent its own CLOSE
+        // (`server_input_channel_req`).
+        if self.state == ChannelState::ServerClosed {
+            return Ok(());
         }
         match rtype {
             b"exec" if self.state == ChannelState::Idle => {

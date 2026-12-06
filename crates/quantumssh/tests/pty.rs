@@ -202,6 +202,43 @@ async fn early_close_hangs_up_a_running_session() {
 }
 
 #[tokio::test]
+async fn the_servers_close_hangs_up_a_terminal_left_behind() {
+    // ADR-0038 §7: once the server has sent its CLOSE, the master is
+    // closed, before the client's CLOSE comes. A job the leader left on
+    // the terminal, ignoring SIGHUP from before it starts, then fails to
+    // write to it. On Linux only the master kept it writable; macOS
+    // revokes the terminal when the leader exits.
+    let marker = std::env::temp_dir().join(format!("quantumssh-hangup-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let (addr, host_key) = start().await;
+    let (mut stream, mut client, chan) = open_with_pty(addr, &host_key, 80, 24, &[]).await;
+    let command = format!(
+        "trap '' HUP; (sleep 1; echo x 2>/dev/null || touch {}) & echo started",
+        marker.display()
+    );
+    client
+        .write_sealed(&mut stream, &channel_exec(chan, command.as_bytes()))
+        .await;
+    timeout(Duration::from_secs(5), async {
+        while client.read_sealed(&mut stream).await.first() != Some(&CH_CLOSE) {}
+    })
+    .await
+    .expect("the server closes once the leader exits");
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the job could still write to the terminal after the server's close"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let _ = std::fs::remove_file(&marker);
+    client
+        .write_sealed(&mut stream, &channel_one_field(CH_CLOSE, chan))
+        .await;
+}
+
+#[tokio::test]
 async fn hang_up_kills_the_group_even_when_the_leader_exits_in_the_grace() {
     // ADR-0038 §7: the leader honours SIGHUP and exits at once, but a job
     // in its group that ignores SIGHUP (`nohup`) still gets the group kill.

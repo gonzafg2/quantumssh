@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process group. A session killed before it made its own group could
   otherwise make one and start a process in it that the kill missed
   (AIR-013).
+- Once the server has sent its `CHANNEL_CLOSE`, it now closes a PTY
+  session's terminal at once, so a process the command left on the
+  terminal is hung up without waiting for the client's close. Until the
+  client's close comes, channel requests now get no reply and no window
+  credit is returned, as OpenSSH's server does (AIR-019).
 
 ## [0.4.3] - 2026-12-05
 
