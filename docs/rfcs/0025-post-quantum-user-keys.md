@@ -389,8 +389,10 @@ closes. It adds four things to C:
 
 It can only narrow what the server accepts, so it is not a downgrade
 path (RFC-0010, "The config surface cannot become a downgrade path").
-Its cost is one configuration key that exists for the length of the
-window, and that RFC-0010 did not propose migration keys at all.
+Its cost is one configuration key that outlives its use: after the
+window it changes nothing, and it stays, because removing it would
+break the files that set it (§6). RFC-0010 did not propose migration
+keys at all.
 
 **Why a window here, when RFC-0012 refused one.** RFC-0012 gives two
 reasons why offering `ssh-ed25519` next to the composite "during a
@@ -461,7 +463,13 @@ chose D on the pull request on 2026-12-06.
   field on `auth.succeeded`, additive under §5.
 - **Configuration schema ([RFC-0016](0016-config-schema-v1.md)).**
   The switch is "a new optional key", which §2 lists as additive. No
-  key is removed or retyped. After the window, a key file with
+  key is removed or retyped, the switch included: the closing release
+  keeps accepting it, since removing a key needs `schema_version = 2`
+  (§2), and an operator who followed the migration steps has it set.
+  Its meaning is to add a refusal to what the release accepts, never
+  to accept more, so it keeps that meaning after the window, when the
+  release refuses `ssh-ed25519` whatever the key says. Removing it
+  later is a schema change for a later RFC. After the window, a key file with
   `ssh-ed25519` lines stops loading. This RFC reads RFC-0016 as
   freezing the keys of the configuration file and not the format of
   the files they name. The maintainer is asked to confirm that
@@ -553,8 +561,8 @@ Not in this RFC's pull request. Once the RFC is accepted:
 - **A configuration key that selects the accepted algorithms, or
   that turns the composite on.** Rejected. It would make the stronger
   setting an option. The switch of policy D is a different key: it
-  can only refuse the classical algorithm, and it goes when the
-  window closes.
+  can only refuse the classical algorithm, and after the window it
+  stays with nothing left to refuse (§6).
 - **Do nothing.** User authentication stays the one classical layer
   until an emergency or a disallow date sets the day.
 
