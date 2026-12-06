@@ -631,8 +631,9 @@ provides.
     server's stderr, so the server could imitate any record it wrote
     there.
 - *Held by the network server:* the service account's UID, no
-  supplementary groups, no capabilities, and `no_new_privs`
-  (ADR-0066).
+  supplementary groups, no capabilities, `no_new_privs` (ADR-0066),
+  and a session keyring of its own in place of the launcher's
+  (ADR-0094).
 
 ### 4.3 Key-material boundary — disk ↔ memory
 
@@ -1653,19 +1654,23 @@ operators must account for. The principal items, by category, are:
   - **In service-account mode,** the same compromise yields the
     service account, which every session already runs as.
 - **Session keyrings under a filter that denies the join but not every
-  keyring call** (ADR-0074 §2).
+  keyring call** (ADR-0074 §2, ADR-0094 §2).
   - **What is in place.** Each account-mode session joins a session
-    keyring of its own after the identity change. A key that one
-    session links into its `@s` is out of reach of the other sessions
-    and of the network server.
+    keyring of its own after the identity change, and the network
+    server joins one before it serves. A key that one session links
+    into its `@s` is out of reach of the other sessions and of the
+    network server, and the server does not possess the launcher's
+    keyring.
   - **What is left.** Where the join is denied, the helper probes its
     session keyring's ID. It lets the session go on only when the probe
     is denied too, as when `keyctl` is blocked as a whole; otherwise the
-    session fails. A filter may still deny both calls but allow another
-    keyring call: another `keyctl` operation, `add_key` or
-    `request_key`. The session then keeps the keyring the unit's
-    processes share, and a key it adds there is within reach of the
-    others. Docker's default profile denies all three system calls.
+    session fails. The network server applies the same rule, and where
+    it fails, account mode does not start. A filter may still deny both
+    calls but allow another keyring call: another `keyctl` operation,
+    `add_key` or `request_key`. The session and the network server then
+    keep the keyring the unit's processes share, and a key a session
+    adds there is within reach of the others. Docker's default profile
+    denies all three system calls.
   - **The advice.** Under such a filter, keep no secret in the session
     keyring of an account-mode session.
 - **SFTP-only accounts are not jailed** (§5.4.5, ADR-0077). In

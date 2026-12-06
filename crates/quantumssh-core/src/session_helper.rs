@@ -180,6 +180,9 @@ pub fn run_if_requested() {
 }
 
 #[cfg(target_os = "linux")]
+pub use linux::own_session_keyring;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use std::os::unix::process::CommandExt;
     use std::process::Command;
@@ -245,8 +248,14 @@ mod linux {
     }
 
     /// ADR-0074 §1, §2: joins a fresh anonymous session keyring in place
-    /// of the unit's, under [`super::keyring_goes_on`]'s rule.
-    pub(super) fn own_session_keyring() -> bool {
+    /// of the inherited one, under [`super::keyring_goes_on`]'s rule.
+    /// `false` means the caller must not go on.
+    ///
+    /// Two processes call it, never as root (RFC-0024 §1): the session
+    /// helper, for the session, and the account-mode network server, for
+    /// itself (ADR-0094).
+    #[must_use]
+    pub fn own_session_keyring() -> bool {
         use keyutils_raw::{
             KEY_SPEC_SESSION_KEYRING, keyctl_get_keyring_id, keyctl_join_session_keyring,
         };

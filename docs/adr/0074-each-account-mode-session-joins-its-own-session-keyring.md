@@ -1,6 +1,6 @@
 # ADR 0074: Each account-mode session joins its own session keyring
 
-- **Status:** Accepted
+- **Status:** Accepted; §3's bullet "Its use" is superseded in part by [ADR-0094](0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md), under [RFC-0024](../rfcs/0024-the-network-server-joins-a-session-keyring-of-its-own.md): the account-mode network server also makes the join and the probe, for itself, under §2's rule
 - **Date:** 2026-11-26 (accepted with the implementing PR [#312](https://github.com/gonzafg2/quantumssh/pull/312); drafted 2026-11-26)
 - **Deciders:** Project lead
 - **Related:**

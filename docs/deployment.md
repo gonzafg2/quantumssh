@@ -440,12 +440,17 @@ modes, groups and ACLs.
 its own, so a key that one session links into it is out of reach of the
 other sessions and of the network server
 ([ADR-0074](adr/0074-each-account-mode-session-joins-its-own-session-keyring.md)).
+The network server also joins one of its own before it serves, so it
+does not keep the keyring the launcher was started with
+([ADR-0094](adr/0094-the-account-mode-network-server-joins-a-session-keyring-of-its-own.md)).
 Where `keyctl` is blocked as a whole, as under Docker's default seccomp
-profile, sessions run with no keyring of their own, and cannot reach
-one either. Where only joining a keyring is denied, sessions fail. A
-filter may still deny the join and the helper's probe but allow another
-keyring call. Under such a filter, sessions keep the keyring the unit's
-processes share, so keep no secret in the session keyring there.
+profile, sessions and the network server run with no keyring of their
+own, and cannot reach one either. Where only joining a keyring is
+denied, account mode does not start, and the network server's reason is
+in the journal. A filter may still deny the join and the probe but allow
+another keyring call. Under such a filter, sessions keep the keyring the
+unit's processes share, so keep no secret in the session keyring
+there.
 
 **Logs.** `server.started` carries `"identity_mode":"account"`.
 `exec.started` and `exec.finished` carry the account's name in
