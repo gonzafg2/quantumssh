@@ -153,6 +153,7 @@ Tracked in [#248](https://github.com/gonzafg2/quantumssh/issues/248).
 - ✅ Reproducible builds of the Linux release tarballs, checked by the maintainer's rebuild before signing — decided by [RFC-0022](./docs/rfcs/0022-reproducible-builds-of-the-linux-release-tarballs.md), [ADR-0078](./docs/adr/0078-build-the-linux-release-tarballs-with-one-script.md) to [ADR-0082](./docs/adr/0082-documents-text-for-reproducible-builds.md), implemented in [#333](https://github.com/gonzafg2/quantumssh/pull/333) and first shipped in [`0.4.0`](https://github.com/gonzafg2/quantumssh/releases/tag/v0.4.0); anyone can rebuild a release with `scripts/rebuild-release.sh`
 - Security audit, community-funded or grant-funded, after an AI-assisted review — decided by [RFC-0023](./docs/rfcs/0023-the-phase-3-security-audit.md); implementation through its ADRs
 - First production-candidate release: `0.5.0`
+- Post-quantum user keys: `ssh-mldsa44-ed25519` accepted next to `ssh-ed25519` for a window that opens in the first release after `0.5.0`, then alone — decided by [RFC-0025](./docs/rfcs/0025-post-quantum-user-keys.md); implementation through its ADRs
 - ✅ Prebuilt binaries (Linux x86_64/aarch64, macOS arm64) with provenance, and a Homebrew tap ([RFC-0017](docs/rfcs/0017-alpha-distribution.md)): shipped in [`0.2.0`](https://github.com/gonzafg2/quantumssh/releases/tag/v0.2.0), tap [`gonzafg2/homebrew-quantumssh`](https://github.com/gonzafg2/homebrew-quantumssh)
 
 ### Phase 4 — Ecosystem
