@@ -12,12 +12,15 @@
 #        and its attested commit is the tag's.
 #     4. SHA256SUMS recomputed from those files is byte-identical to the
 #        draft's copy.
-#     5. The four gate records of the tag's release run name exactly
-#        those tarball digests.
+#     5. The tag's release run holds exactly the four gate records, and
+#        each is the SHA256SUMS line of the tarball its gate runs
+#        (scripts/release/check-gate-records.sh).
 #     6. Each Linux tarball rebuilds from the tag's commit, in the pinned
 #        container of scripts/rebuild-release.sh, to the draft's bytes
 #        (ADR-0080). QUANTUMSSH_REBUILD_IMAGE must be unset.
-#     7. It prints `ready to sign` and the commands that follow: sign
+#     7. The draft's notes are exactly what scripts/release/release-notes.sh
+#        writes from the run's build-environment records (ADR-0098).
+#     8. It prints `ready to sign` and the commands that follow: sign
 #        SHA256SUMS, run the pinned check on the new signature
 #        (scripts/verify-download.sh), upload it, then the second form.
 #
@@ -29,7 +32,7 @@
 #     the local signature with scripts/verify-download.sh and the pin set
 #     of origin/main. It then downloads the draft again,
 #     requires exactly six assets, byte-identical to the verified files,
-#     repeats the checksum and attestation checks on them, and requires
+#     repeats the checksum, attestation and notes checks, and requires
 #     immutable releases to be on. Last, it prints the
 #     publish command.
 #
@@ -135,6 +138,35 @@ check_sums() { # check_sums <dir>: step 4; --publish runs it again
     echo "ok"
 }
 
+release_run() { # the one successful release run of the tag at its commit
+    local runs
+    runs="$(gh run list -R "$REPO" --workflow release.yml --branch "$tag" --json databaseId,headSha,conclusion \
+        -q "[.[] | select(.headSha == \"$commit\" and .conclusion == \"success\")] | .[].databaseId")"
+    if [ -z "$runs" ] || [ "$(wc -l <<<"$runs")" -ne 1 ]; then
+        fail "expected one successful release run of $tag at $commit, found: ${runs:-none}"
+    fi
+    echo "$runs"
+}
+
+check_notes() { # check_notes <name>: step 7; --publish runs it again
+    local run got want
+    run="$(release_run)"
+    got="$keys/build-env-$1"
+    gh run download "$run" -R "$REPO" -p 'build-env-*' -D "$got"
+    want="$(for t in $TARGETS; do printf 'build-env-%s\nbuild-env-%s/build-env-%s.txt\n' "$t" "$t" "$t"; done | LC_ALL=C sort)"
+    [ "$(cd "$got" && find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort)" = "$want" ] \
+        || fail "run $run's build-environment records are not exactly one per target"
+    mkdir "$got/records"
+    for t in $TARGETS; do cp "$got/build-env-$t/build-env-$t.txt" "$got/records/"; done
+    "$BASH" "$here/release/release-notes.sh" "$got/records" > "$keys/notes-$1.expected"
+    gh release view "$tag" -R "$REPO" --json body | jq -j .body > "$keys/notes-$1.draft"
+    cmp -s "$keys/notes-$1.expected" "$keys/notes-$1.draft" || {
+        diff "$keys/notes-$1.expected" "$keys/notes-$1.draft" >&2 || true
+        fail "the draft's notes are not what the release workflow writes from run $run's records"
+    }
+    echo "ok: run $run"
+}
+
 if [ "$publish" -eq 1 ]; then
     step "the tag, again: it must not have moved since the check"
     check_tag
@@ -154,6 +186,8 @@ if [ "$publish" -eq 1 ]; then
     check_sums "$again"
     step "the attestations, again: they must name the tag's commit now"
     check_attestations "$again"
+    step "the notes, again: they must not have changed since the check"
+    check_notes publish
     echo
     echo "ready to publish $tag:"
     echo "  gh release edit $tag -R $REPO --draft=false"
@@ -174,21 +208,11 @@ step "4. SHA256SUMS recomputed byte for byte"
 check_sums "$dir"
 
 step "5. the gates' digest records"
-runs="$(gh run list -R "$REPO" --workflow release.yml --branch "$tag" --json databaseId,headSha,conclusion \
-    -q "[.[] | select(.headSha == \"$commit\" and .conclusion == \"success\")] | .[].databaseId")"
-if [ -z "$runs" ] || [ "$(wc -l <<<"$runs")" -ne 1 ]; then
-    fail "expected one successful release run of $tag at $commit, found: ${runs:-none}"
-fi
+run="$(release_run)"
 records="$keys/gates"
-gh run download "$runs" -R "$REPO" -p 'gate-digests-*' -D "$records"
-[ "$(find "$records" -type f -name gate-digests.txt | wc -l)" -eq 4 ] || fail "expected four gate records in run $runs"
-find "$records" -type f -name gate-digests.txt -print0 | xargs -0 cat | LC_ALL=C sort -u > "$keys/gate-lines"
-grep '\.tar\.gz$' "$dir/SHA256SUMS" | LC_ALL=C sort -u > "$keys/sum-lines"
-cmp -s "$keys/gate-lines" "$keys/sum-lines" || {
-    diff "$keys/sum-lines" "$keys/gate-lines" >&2 || true
-    fail "the gates' records are not exactly SHA256SUMS's tarball lines"
-}
-echo "ok: run $runs, every tarball line equals a gate record"
+gh run download "$run" -R "$REPO" -p 'gate-digests-*' -D "$records"
+"$BASH" "$here/release/check-gate-records.sh" "$records" "$dir/SHA256SUMS" "$version"
+echo "ok: run $run"
 
 step "6. the Linux tarballs rebuild to the same bytes"
 # rebuild-release.sh and its pins come from this checkout; the build script
@@ -203,6 +227,9 @@ for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
     }
     echo "ok: $f"
 done
+
+step "7. the draft's notes"
+check_notes sign
 
 echo
 if [ "$rehearsal" -eq 1 ]; then

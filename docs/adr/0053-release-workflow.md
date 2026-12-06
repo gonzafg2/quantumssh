@@ -1,6 +1,6 @@
 # ADR 0053: Build releases in a tag-triggered workflow of least-privileged jobs, gated before anything is attested
 
-- **Status:** Accepted; for the two Linux targets, §2's `build` row and its sentence "Nothing here claims a reproducible build" are superseded by [ADR-0078](0078-build-the-linux-release-tarballs-with-one-script.md) ([#333](https://github.com/gonzafg2/quantumssh/pull/333)); both stand for `aarch64-apple-darwin`
+- **Status:** Accepted; for the two Linux targets, §2's `build` row and its sentence "Nothing here claims a reproducible build" are superseded by [ADR-0078](0078-build-the-linux-release-tarballs-with-one-script.md) ([#333](https://github.com/gonzafg2/quantumssh/pull/333)); both stand for `aarch64-apple-darwin`; §2's `publish` row also refuses a build-environment record that could leave its code fence in the notes ([ADR-0098](0098-check-the-release-drafts-notes-and-keep-each-build-environment-record-inside-its-code-fence.md))
 - **Date:** 2026-11-03 (accepted with the implementing PR [#253](https://github.com/gonzafg2/quantumssh/pull/253), once the rehearsal run [41751733656](https://github.com/gonzafg2/quantumssh/actions/runs/41751733656) passed; drafted 2026-11-03)
 - **Deciders:** Project lead
 - **Related:**

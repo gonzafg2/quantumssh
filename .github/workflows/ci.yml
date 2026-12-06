@@ -265,6 +265,12 @@ jobs:
       - name: Release static-link check
         run: bash tests/release/run_check_binary.sh
 
+      # ADR-0054 §4 steps 5 and 7: the maintainer's checks of a release
+      # run's gate records and of the draft's notes, on v0.4.3's records
+      # and on copies changed one way each (AIR-027, ADR-0098).
+      - name: Release run checks
+        run: bash tests/release/run_release_checks.sh
+
   # ADR-0081 (RFC-0022 §3): each Linux tarball, built on the release's
   # runner as release.yml builds it, then rebuilt in the container a
   # rebuilder uses, must come out byte-identical. The release's rules
