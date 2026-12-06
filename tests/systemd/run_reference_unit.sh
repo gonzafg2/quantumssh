@@ -188,13 +188,28 @@ echo "ok: systemd_account_session"
 
 # 7. The three processes: the launcher, the unit's main process, is
 # root; the server is the service account with no_new_privs; a session
-# has no no_new_privs.
+# has no no_new_privs. The listening socket is the server's alone: the
+# launcher closes its copy once it has sent it (ADR-0066 §2).
 main="$(systemctl show -p MainPID --value quantumssh)"
 [ "$(stat -c %u /proc/"$main")" = 0 ] || fail "the main process is not root"
 server="$(pgrep -o -f -- '--quantumssh-internal-network-server' || true)"
 [ -n "$server" ] || fail "no network server process"
 [ "$(stat -c %U /proc/"$server")" = quantumssh ] || fail "the server is not quantumssh"
 grep -qP '^NoNewPrivs:\t1$' /proc/"$server"/status || fail "the server has no no_new_privs"
+listening="$(awk -v port="$(printf ':%04X' "$PORT")" \
+    '$4 == "0A" && substr($2, length($2) - 4) == port { print $10; exit }' /proc/net/tcp)"
+[ -n "$listening" ] || fail "no listening socket on port $PORT"
+holds_listener() {
+    local fd
+    for fd in /proc/"$1"/fd/*; do
+        [ "$(readlink "$fd" 2>/dev/null)" = "socket:[$listening]" ] && return 0
+    done
+    return 1
+}
+holds_listener "$server" || fail "the server does not hold the listening socket"
+if holds_listener "$main"; then
+    fail "the launcher still holds the listening socket"
+fi
 nnp="$("${ALICE[@]}" qssh-alice@127.0.0.1 'grep NoNewPrivs /proc/self/status')"
 case "$nnp" in
     *0) ;;
