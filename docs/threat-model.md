@@ -1978,12 +1978,26 @@ classical public-key one, three things follow for this project:
 - The project signs its releases with an Ed25519 key
   (`SECURITY.md`, §6.4).
 
-*Not read for this entry.* The joint statement links two documents
-of the United States government, an announcement by the NSA and a
-joint statement published by CISA. The author of this entry could
-not open either, nor any assessment of the lattice papers by another
-body. #380 summarises the second. This entry is revised once they
-have been read against the list below.
+*The two documents of the United States government that the joint
+statement links,* both of 2026-12-02 and read on 2026-12-06:
+
+- **The joint statement published by CISA,** from the Office of the
+  National Cyber Director, the NSA and CISA. It says that frontier AI
+  companies disclosed discoveries that affect "some cryptography
+  currently in use". It names no algorithm, and assesses that the
+  discoveries are not an immediate and widespread threat. It asks
+  government and industry to upgrade, and sets no deadline.
+- **The NSA's announcement.** It advises the owners of National
+  Security Systems to accelerate their transition to post-quantum
+  cryptography and to prioritise CNSA 2.0, which §8.7 compares with
+  this profile. It names no algorithm either, and gives no guidance
+  for other systems. It links an advisory, *Immediate Actions to Push
+  Toward Post-Quantum*, which was not read for this entry.
+
+Neither is an event of the list below. Neither comes from NIST or the
+IETF, names a primitive, or recommends a higher parameter set outside
+National Security Systems. No assessment of the lattice papers by
+another body was read.
 
 **What the project already watches.** These are the events that
 RFC-0007 and the June 2026 headroom review
@@ -2196,6 +2210,14 @@ for its closure.
 - Anthropic and OpenAI, *Joint statement from Anthropic and OpenAI on
   recent advances in cryptography*, 5 December 2026; read 2026-12-05.
   <https://www.anthropic.com/news/joint-statement-cryptography>
+- Office of the National Cyber Director, NSA and CISA, *Joint
+  Statement on Recent Advances in Cryptographic and Cybersecurity
+  Capabilities*, 2 December 2026; read 2026-12-06.
+  <https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities>
+- NSA, *NSA Advises Immediate Transition to Post-Quantum Cryptography
+  to Protect National Security Systems*, 2 December 2026; read
+  2026-12-06.
+  <https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/>
 
 ### Project-internal references
 
