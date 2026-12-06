@@ -1,7 +1,7 @@
 # ADR 0094: The account-mode network server joins a session keyring of its own
 
-- **Status:** Proposed
-- **Date:** 2026-12-06 (drafted 2026-12-06)
+- **Status:** Accepted
+- **Date:** 2026-12-06 (accepted with the implementing PR [#391](https://github.com/gonzafg2/quantumssh/pull/391); drafted 2026-12-06)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0024](../rfcs/0024-the-network-server-joins-a-session-keyring-of-its-own.md) (Accepted 2026-12-06), which supersedes [RFC-0021](../rfcs/0021-a-keyring-crate-for-the-session-helper.md)'s "Its use" clause.
@@ -113,8 +113,11 @@ grep -rn --include='*.rs' own_session_keyring crates \
     start of account mode must add exactly one. The unit's keyring is
     root's, so that one is the server's.
   - **Before this ADR** the start added none, because the server kept
-    the launcher's keyring. The implementing PR shows the check failing
-    without the step.
+    the launcher's keyring. [#391](https://github.com/gonzafg2/quantumssh/pull/391) showed it: CI run
+    [47674273143](https://github.com/gonzafg2/quantumssh/actions/runs/47674273143),
+    on the check alone, failed at 7a with none new, and run
+    [47674670705](https://github.com/gonzafg2/quantumssh/actions/runs/47674670705),
+    with the step, passed it.
 - **ADR-0074 §4's unit tests** cover the function both processes call:
   - the rule as a pure function, its fail-closed rows included;
   - the call, which leaves the process in a new session keyring.
