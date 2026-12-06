@@ -1730,12 +1730,14 @@ operators must account for. The principal items, by category, are:
   [`docs/audits/scope.md`](audits/scope.md)). `ml-kem` and `ml-dsa`,
   the post-quantum halves, have never had one
   ([ADR-0019](adr/0019-phase-1-ml-kem-crate-rustcrypto.md),
-  [ADR-0035](adr/0035-ml-dsa-crate-rustcrypto.md)); the audits the
-  other crates report predate the versions pinned here (`README.md`,
-  "What vouches for the primitives"). What stands in is conformance
-  to NIST ACVP vectors and the hybrid posture: a defect in the
-  ML-KEM half leaves X25519, and a defect in the ML-DSA half leaves
-  Ed25519 (§6.1), against an adversary without a quantum computer.
+  [ADR-0035](adr/0035-ml-dsa-crate-rustcrypto.md)). `sha2` and
+  `subtle` state none. The audits the remaining crates report
+  predate the versions pinned here (`README.md`, "What vouches for
+  the primitives"). For the post-quantum halves, what stands in is
+  conformance to NIST ACVP vectors and the hybrid posture: a defect
+  in the ML-KEM half leaves X25519, and a defect in the ML-DSA half
+  leaves Ed25519 (§6.1), against an adversary without a quantum
+  computer.
   Against one with it, the post-quantum half stands alone, and a
   defect there is not covered.
 - **Traffic analysis** (packet timing, packet sizes, keystroke

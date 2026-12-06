@@ -49,7 +49,7 @@ QuantumSSH writes the protocol and takes every cryptographic primitive from an e
 | `ml-kem`, `ml-dsa` (the post-quantum halves) | None. Each crate's README says so ([ADR-0019](./docs/adr/0019-phase-1-ml-kem-crate-rustcrypto.md), [ADR-0035](./docs/adr/0035-ml-dsa-crate-rustcrypto.md)) |
 | `aes-gcm`, `aes`, `chacha20`, `poly1305` | One, by NCC Group, reported in February 2020 with no significant findings. It covers earlier versions and predates `poly1305`'s AVX2 backend |
 | `curve25519-dalek`, under `x25519-dalek` and `ed25519-dalek` | Its changelog records a Quarkslab audit in the 1.x series. The pinned release is 5.1.0 |
-| `sha2` | None stated by the crate |
+| `sha2`, `subtle` | None stated by the crates |
 
 This repository's tests check ML-KEM-768 and ML-DSA-44 against NIST ACVP vectors, X25519 against RFC 7748, and ChaCha20 and Poly1305 against published known answers. That is evidence of conformance, not an audit.
 
