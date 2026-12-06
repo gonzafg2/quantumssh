@@ -1,6 +1,6 @@
 # RFC 0025: Post-quantum user keys — `ssh-mldsa44-ed25519` for user authentication
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-06)
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-05
 - **Roadmap issue:** [#380](https://github.com/gonzafg2/quantumssh/issues/380), which tracks this decision. Phase 3 ([#248](https://github.com/gonzafg2/quantumssh/issues/248)) has no item for it; §5 proposes where it goes.
