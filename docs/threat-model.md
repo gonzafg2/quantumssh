@@ -1889,8 +1889,10 @@ retroactive-exposure decision tree, the supersession mechanics, and the
 dynamic definition of "legacy" — is
 [RFC-0007](rfcs/0007-cryptographic-primitive-migration-procedure.md).
 
-**Position as of 2026-12-05.** This entry covers two publications and
-cites only what its author could read at the source (§9). It records
+**Position as of 2026-12-05, amended 2026-12-06.** This entry covers
+two publications, and the two documents of the United States
+government that one of them links, which were read a day later. It
+cites only what was read at the source (§9). It records
 a reading and restates the events the project already watches. It
 decides nothing: the commitment above stands, and a new trigger or a
 change to the profile takes an RFC.
@@ -1921,10 +1923,13 @@ module lattices*, states this:
 - It calls the algorithms galactic, "asymptotically fast but too
   slow for inputs of realistic size", and "not practical for the
   parameter sets of cryptographic standards". Its lower bound for
-  its own algorithm is general: for module rank k it samples on
-  lattices of rank above n^(52k²). It prints 2^10400 for ML-KEM-512.
-  The bound grows with the rank, ML-KEM-768 has a higher rank than
-  ML-KEM-512, and the paper prints no figure for it.
+  its own algorithm is general: for a module lattice of rank k it
+  samples on lattices of rank above n^(52k²). Here k is the rank of
+  the lattice the algorithm works on, not the scheme's module rank.
+  For ML-KEM-512, with n = 256 and module rank 2, that lattice has
+  rank 5, and the paper prints n^(52·25) = 2^10400. The bound grows
+  with the rank, ML-KEM-768 has a higher module rank than ML-KEM-512,
+  and the paper prints no figure for it.
 - For the three ML-DSA parameter sets it says that a term of the
   probability bound in its theorem exceeds 1, so the theorem
   guarantees nothing for them as they stand, and that "The
