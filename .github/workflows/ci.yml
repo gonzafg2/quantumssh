@@ -259,6 +259,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash tests/release/run_verify_download.sh
 
+      # ADR-0053 §3: the static-link check, with the runner's own readelf
+      # or otool, fails closed on a file its tool cannot read and judges
+      # the release build above.
+      - name: Release static-link check
+        run: bash tests/release/run_check_binary.sh
+
   # ADR-0081 (RFC-0022 §3): each Linux tarball, built on the release's
   # runner as release.yml builds it, then rebuilt in the container a
   # rebuilder uses, must come out byte-identical. The release's rules

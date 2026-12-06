@@ -24,9 +24,13 @@ bin="$1" target="$2" expected="${3:-}"
 
 case "$target" in
     *-unknown-linux-musl)
-        needed="$(readelf -d "$bin" | grep -F '(NEEDED)' || true)"
+        # Each tool's failure fails the check: an unread header is not a
+        # static one.
+        dynamic="$(readelf -d "$bin")" || fail "readelf -d failed on $bin"
+        needed="$(grep -F '(NEEDED)' <<<"$dynamic" || true)"
         [ -z "$needed" ] || fail "$bin links shared libraries: $needed"
-        if readelf -l "$bin" | grep -qw INTERP; then
+        headers="$(readelf -l "$bin")" || fail "readelf -l failed on $bin"
+        if grep -qw INTERP <<<"$headers"; then
             fail "$bin has a PT_INTERP program header"
         fi
         dir="$(cd "$(dirname "$bin")" && pwd)"
@@ -35,7 +39,12 @@ case "$target" in
             || fail "$bin --version failed in Alpine"
         ;;
     *-apple-darwin)
-        outside="$(otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep -v '^/usr/lib/' || true)"
+        listing="$(otool -L "$bin")" || fail "otool -L failed on $bin"
+        libs="$(tail -n +2 <<<"$listing" | awk '{print $1}')"
+        # otool exits 0 on a file it cannot read as Mach-O, and every macOS
+        # binary links libSystem, so a listing without a library fails.
+        [ -n "$libs" ] || fail "otool -L listed no library for $bin"
+        outside="$(grep -v '^/usr/lib/' <<<"$libs" || true)"
         [ -z "$outside" ] || fail "$bin links libraries outside /usr/lib: $outside"
         out="$("$bin" --version)" || fail "$bin --version failed"
         ;;
