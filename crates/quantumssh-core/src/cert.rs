@@ -327,12 +327,19 @@ fn parse_principals(field: &[u8]) -> Option<Vec<&[u8]>> {
 
 /// Calls `f` with each name and data string of an options or extensions
 /// field (draft §2.2). `None` when the field is not a sequence of such
-/// pairs.
+/// pairs, or when a name is empty or does not sort after the one before
+/// it, byte by byte: the names are in lexical order and unique (draft
+/// §2.2, ADR-0097).
 fn for_each_option(field: &[u8], mut f: impl FnMut(&[u8], &[u8])) -> Option<()> {
     let mut r = Reader::new(field);
+    let mut previous: Option<&[u8]> = None;
     while r.remaining() > 0 {
         let name = r.string(field.len()).ok()?;
         let data = r.string(field.len()).ok()?;
+        if name.is_empty() || previous.is_some_and(|p| p >= name) {
+            return None;
+        }
+        previous = Some(name);
         f(name, data);
     }
     Some(())
@@ -651,6 +658,51 @@ mod tests {
             ..Spec::default()
         };
         assert!(!check(&spec).expect("accepted").permit_pty);
+    }
+
+    /// ADR-0097: names in byte order, each once, none empty. `ssh-keygen`
+    /// sorts with `strcmp`, so `permit-X11-forwarding` comes before
+    /// `permit-agent-forwarding`, and `-O extension:permit-pty` next to
+    /// its default repeats the name.
+    #[test]
+    fn options_and_extensions_are_in_byte_order_unique_and_named() {
+        let keygen_defaults = Spec {
+            extensions: options(&[
+                (b"permit-X11-forwarding", b""),
+                (b"permit-agent-forwarding", b""),
+                (b"permit-port-forwarding", b""),
+                (b"permit-pty", b""),
+                (b"permit-user-rc", b""),
+            ]),
+            ..Spec::default()
+        };
+        assert!(check(&keygen_defaults).expect("accepted").permit_pty);
+
+        let refused = [
+            Spec {
+                extensions: options(&[(b"permit-pty", b""), (b"permit-X11-forwarding", b"")]),
+                ..Spec::default()
+            },
+            Spec {
+                extensions: options(&[(b"permit-pty", b""), (b"permit-pty", b"")]),
+                ..Spec::default()
+            },
+            Spec {
+                extensions: options(&[(b"", b""), (b"permit-pty", b"")]),
+                ..Spec::default()
+            },
+            Spec {
+                critical: options(&[(b"verify-required", b""), (b"force-command", b"")]),
+                ..Spec::default()
+            },
+            Spec {
+                critical: options(&[(b"", b"")]),
+                ..Spec::default()
+            },
+        ];
+        for spec in &refused {
+            assert_eq!(check(spec).unwrap_err(), Refusal::Malformed);
+        }
     }
 
     #[test]

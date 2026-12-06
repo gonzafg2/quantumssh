@@ -39,11 +39,11 @@ refused_with() {
 # holds.
 log_count() { grep -F "\"event\":\"$1\"" "$LOG" | grep -cF "$2" || true; }
 
-# sign_cert <name> <ca> <principal> <validity>: writes
-# $CASE_DIR/<name>-cert.pub for the certificate key.
+# sign_cert <name> <ca> <principal> <validity> [<ssh-keygen option>…]:
+# writes $CASE_DIR/<name>-cert.pub for the certificate key.
 sign_cert() {
     cp "$WORK/certkey.pub" "$CASE_DIR/$1.pub"
-    ssh-keygen -q -s "$2" -I "tester@interop" -n "$3" -V "$4" "$CASE_DIR/$1.pub"
+    ssh-keygen -q -s "$2" -I "tester@interop" -n "$3" -V "$4" "${@:5}" "$CASE_DIR/$1.pub"
 }
 
 # forward_refused <the client's message> <local port> <ssh arguments…>:
@@ -309,17 +309,22 @@ case_openssh_cert() {
         || fail "auth.succeeded lacks cert_key_id (ADR-0051)"
 }
 
-# A certificate for another principal, an expired one, and one from a CA
-# the server does not trust are refused. Each run must show that the
-# client offered the certificate and was denied, so a run that failed for
-# any other reason does not pass.
+# A certificate for another principal, an expired one, one from a CA the
+# server does not trust, and one whose extensions repeat a name or leave
+# one empty (ADR-0097) are refused. `-O extension:permit-pty` repeats the
+# `permit-pty` that `ssh-keygen -s` adds by default, and `-O extension:`
+# adds an extension with no name. Each run must show that the client
+# offered the certificate and was denied, so a run that failed for any
+# other reason does not pass.
 case_openssh_cert_refusals() {
     local refused out
     ssh-keygen -t mldsa44-ed25519 -N "" -f "$CASE_DIR/untrusted_ca" -q
     sign_cert other "$WORK/ca" someone-else -5m:+5m
     sign_cert expired "$WORK/ca" tester 20200101:20200102
     sign_cert untrusted "$CASE_DIR/untrusted_ca" tester -5m:+5m
-    for refused in other expired untrusted; do
+    sign_cert repeated "$WORK/ca" tester -5m:+5m -O extension:permit-pty
+    sign_cert unnamed "$WORK/ca" tester -5m:+5m -O extension:
+    for refused in other expired untrusted repeated unnamed; do
         if out="$(ssh -v -i "$WORK/certkey" -p "$PORT" "${COMMON[@]}" \
             -o CertificateFile="$CASE_DIR/$refused-cert.pub" "$HOST" true 2>&1)"; then
             fail "the $refused certificate was NOT refused"

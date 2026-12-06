@@ -286,6 +286,12 @@ ssh-keygen -s user_ca -I alice@laptop -n alice -V +8h alice_key.pub
 - **No critical options.** A certificate signed with `-O force-command`,
   `-O source-address` or `-O verify-required` is refused, because the
   server does not enforce them yet.
+- **No repeated or unnamed extension.** A certificate whose extensions
+  repeat a name or leave one empty is refused
+  ([ADR-0097](adr/0097-refuse-a-certificate-whose-options-are-out-of-order-repeated-or-unnamed.md)).
+  `-O extension:permit-pty` repeats the `permit-pty` that `ssh-keygen -s`
+  adds by default, and `-O extension:` adds an extension with no name:
+  leave both out.
 - **PTY.** A certificate gets a PTY only with the `permit-pty`
   extension, which `ssh-keygen -s` includes unless you pass `-O no-pty`.
 - **CA algorithm.** The CA key is `ssh-mldsa44-ed25519` only, which
