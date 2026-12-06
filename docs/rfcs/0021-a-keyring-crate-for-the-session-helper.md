@@ -1,6 +1,6 @@
 # RFC 0021: A keyring crate for the session helper
 
-- **Status:** Accepted (2026-11-26). The project lead shortened the 14-day comment period on [#311](https://github.com/gonzafg2/quantumssh/pull/311), with the reason stated there (`docs/rfcs/README.md`, step 5).
+- **Status:** Accepted (2026-11-26). The project lead shortened the 14-day comment period on [#311](https://github.com/gonzafg2/quantumssh/pull/311), with the reason stated there (`docs/rfcs/README.md`, step 5). Its "Its use" clause is superseded by [RFC-0024](0024-the-network-server-joins-a-session-keyring-of-its-own.md) §1: the account-mode network server also uses the crate, to give itself a session keyring of its own.
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-11-26
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3); tracked in [#299](https://github.com/gonzafg2/quantumssh/issues/299)
