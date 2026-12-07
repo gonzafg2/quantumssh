@@ -47,8 +47,11 @@ different keys, the server does not start.
   - an `ssh-mldsa44-ed25519` key has two, its 1,312-byte ML-DSA-44 key
     and its 32-byte Ed25519 key.
 - **Two keys are different** when their public-key blobs differ. One
-  key listed twice is not reuse: a key may appear in two accounts' files
-  (RFC-0019 §5), and this check does not change that.
+  user key listed twice is not reuse: a key may appear in two accounts'
+  files (RFC-0019 §5), and this check does not change that.
+- **One key in two roles is refused.** A user key whose blob equals a CA
+  key or the host key is refused as reuse, though the blob is the same.
+  Only the user key files share keys with each other.
 - **Every key the server loads at startup:**
   - the user key files: `authorized_keys` in service-account mode, and
     each `[[account]]`'s key file in account mode;
@@ -139,6 +142,8 @@ Unit tests:
     key, in one file and in two accounts' files;
   - two composite keys that share the Ed25519 half, and two that share
     the ML-DSA-44 half;
+  - a user key identical to a CA key, and one identical to the host
+    key;
   - a user composite key that shares a half with a CA key, and one that
     shares a half with the host key;
 - loaded: the same `ssh-ed25519` key, or the same composite key, in two

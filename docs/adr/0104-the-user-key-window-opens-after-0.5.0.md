@@ -4,7 +4,7 @@
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
-  - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It answers the RFC's second, seventh and eighth unresolved questions, and records how its first was settled.
+  - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It answers the RFC's second, seventh and eighth unresolved questions, and records how its first was settled. The startup diagnostic of the RFC's guide is ADR-0100 §5's.
   - It sequences the implementation of [ADR-0100](0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md), [ADR-0101](0101-refuse-to-start-when-two-loaded-keys-share-a-component-key.md), [ADR-0102](0102-the-auth-refuse-ed25519-user-keys-switch.md) and [ADR-0103](0103-user-key-algorithm-on-auth-succeeded.md).
   - The constraint it follows: the release workflow's precheck ([ADR-0053](0053-release-workflow.md); [RFC-0017](../rfcs/0017-alpha-distribution.md) §4). The frozen commit: [ADR-0099](0099-freeze-v0.4.4-for-the-independent-audit.md).
   - Phase 3 roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
@@ -67,21 +67,15 @@ RFC-0016 freezes the configuration file: its keys, their types and
 their meanings. It does not freeze the format of the files those keys
 name. That is RFC-0025 §6's reading, and the project lead confirms it.
 
-- An unchanged deployment whose key files still hold `ssh-ed25519` lines
-  does not start on the closing release. The closing RFC's migration
-  note says so, and ADR-0102 §5 lets an operator rehearse it.
+- So the closing release may refuse to start an unchanged deployment
+  whose key files still hold `ssh-ed25519` lines without breaking
+  RFC-0016. Whether it does is the closing release's decision: ADR-0102
+  §5 makes it the switch's rule and leaves that release to confirm or
+  replace it. If it does, the closing RFC's migration note says so.
 - `auth.refuse_ed25519_user_keys` stays accepted after the window
   (ADR-0102 §4).
 
-### 4. What the window shows the operator at startup
-
-- For each key file that holds `ssh-ed25519` keys, the server emits one
-  diagnostic record at startup with the file and their number.
-  Diagnostic records are outside RFC-0014's contract.
-- A user who holds only a certificate has no line to count. The audit
-  field of ADR-0103 covers that user.
-
-### 5. No check mode
+### 4. No check mode
 
 The server gains no mode that checks a key file without starting. It
 would be a new feature, which RFC-0025 does not propose. A paste error

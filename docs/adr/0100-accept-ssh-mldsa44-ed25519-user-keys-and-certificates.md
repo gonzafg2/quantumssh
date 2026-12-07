@@ -173,6 +173,11 @@ suffix.
   of the wrong length, or a weak or invalid Ed25519 half.
 - **A composite line is long:** its base64 field is 1,828 characters,
   where Ed25519's is 68.
+- **During the window, a diagnostic at startup** for each key file that
+  holds `ssh-ed25519` keys gives the file and their number, as
+  RFC-0025's guide describes. Diagnostic records are outside RFC-0014's
+  contract. A user who holds only a certificate has no line to count;
+  ADR-0103's audit field covers that user.
 - ADR-0101 adds the check for shared component keys, and ADR-0102 the
   switch that refuses `ssh-ed25519` lines.
 
@@ -203,7 +208,8 @@ The implementing pull request carries what RFC-0025 §7 lists:
 - **In-process tests** for what no stock client sends (ADR-0062 §1): a
   composite key blob or signature of the wrong length, a signature whose
   name does not match the key, and a certificate whose certified key is
-  decoded only after its CA signature verifies.
+  decoded only after its CA signature verifies; and a unit test of §5's
+  startup diagnostic, its file and count.
 - **Conformance cases** in `tests/interop/cases.sh`, with their lines in
   `CASES.md`:
   - a composite key accepted, and an unlisted one refused;

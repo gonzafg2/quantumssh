@@ -63,7 +63,7 @@ it too. The project lead chose on 2026-12-07: `auth.succeeded` only.
 - The migration's progress is measured by who logs in, and with what.
   After the switch (ADR-0102), a user who still tries Ed25519 leaves
   `auth.failed` records and no `auth.succeeded`, and the startup
-  diagnostic of ADR-0104 counts the lines left.
+  diagnostic of ADR-0100 §5 counts the lines left.
 
 ### 3. Both log formats
 
