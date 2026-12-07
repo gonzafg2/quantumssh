@@ -12,8 +12,7 @@
 >   as the recheck that the ninth unresolved question asks for found:
 >   - The Drawbacks said `draft-ietf-sshm-composite-sigs` is at `-00`.
 >     `-01` was published on 2026-11-17. It changes nothing in the
->     encoding of `ssh-mldsa44-ed25519`, and it adds the certificate type
->     `ssh-mldsa44-ed25519-cert`. The Drawbacks now say so.
+>     encoding of `ssh-mldsa44-ed25519`. The Drawbacks now say so.
 >   - The Prior art cited NIST IR 8547's initial public draft of November
 >     2024. The final report was published in October 2026. Its Table 2
 >     gives EdDSA at 128 bits of classical strength "Deprecated after
