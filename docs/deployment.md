@@ -42,7 +42,7 @@ Download the tarball for your machine, `x86_64-unknown-linux-musl` or
 signature:
 
 ```sh
-V=0.4.3
+V=0.4.4
 T=x86_64-unknown-linux-musl
 base="https://github.com/gonzafg2/quantumssh/releases/download/v$V"
 curl -fsSLO "$base/quantumssh-$V-$T.tar.gz"

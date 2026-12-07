@@ -30,7 +30,9 @@ adds account mode on Linux (RFC-0019, RFC-0020, RFC-0021; #43, #299).
 of the Phase 3 audit (RFC-0023), five of them with an advisory; `v0.4.1`
 was tagged but not released (RFC-0017 §4). `0.4.3` fixes two more Low
 defects: re-keying in every channel state (#371) and a macOS volume that
-ignores ownership (ADR-0095, #370).
+ignores ownership (ADR-0095, #370). `0.4.4` fixes the last findings of
+stage 1, one Low and eleven Informational, among them a session keyring
+of its own for the account-mode network server (ADR-0094, #391).
 Continuous
 fuzzing of every pre-authentication parser landed in #272
 ([ADR-0060](docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)). Phase 0 (foundation: manifesto, governance, threat
