@@ -36,7 +36,8 @@ ADR:
 - **A certificate written by `ssh-keygen` 10.6p2**, decoded field by
   field: §4 states its layout.
 - **The draft is at `-01`** (2026-11-17), a working-group document with
-  no last call yet. RFC-0025 cites `-00`. From `-00` to `-01`, the
+  no last call yet. RFC-0025 cited `-00` at acceptance, an erratum that
+  [#402](https://github.com/gonzafg2/quantumssh/pull/402) corrects. From `-00` to `-01`, the
   sections on `ssh-mldsa44-ed25519` did not change: the name, the key
   and signature encodings, and the message both halves sign, with an
   empty ML-DSA context. `-01` adds a section on SSH certificates that
