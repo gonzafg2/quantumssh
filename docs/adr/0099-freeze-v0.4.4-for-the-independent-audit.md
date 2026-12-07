@@ -1,7 +1,7 @@
 # ADR 0099: Freeze `v0.4.4` for the independent audit
 
-- **Status:** Proposed
-- **Date:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07 (accepted with the implementing PR [#396](https://github.com/gonzafg2/quantumssh/pull/396); drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Supersedes [ADR-0096](0096-freeze-v0.4.3-for-the-independent-audit.md), which froze `v0.4.3`.
@@ -59,9 +59,11 @@ We will freeze **`v0.4.4`** for the independent audit:
   stage 2's, at `v0.4.4`. The scope grows from 22,512 lines to 24,126.
 - **Each area lists the decisions taken since `v0.4.0`** that govern
   its code: ADR-0090 to ADR-0095, ADR-0097, ADR-0098 and RFC-0024.
-- **Every stage-1 finding that holds is fixed in the frozen code.**
-  The auditor receives stage 1's report (RFC-0023 §3), which links
-  each fix's pull request.
+- **Every stage-1 finding that holds is fixed in the frozen code,
+  except AIR-006.** It is Informational, and was closed with no code
+  change because #371 bounds it. The auditor receives stage 1's report
+  (RFC-0023 §3), which links each fix's pull request and says why
+  AIR-006 was closed.
 - **The applications name `v0.4.4`.**
 - **The rest of ADR-0096 holds:**
   - later changes are outside the audit, and the audit's report says
@@ -75,8 +77,9 @@ We will freeze **`v0.4.4`** for the independent audit:
 
 - The auditor reads the privilege boundary and the release checks as
   they ship, not as they were before the stage-1 fixes.
-- No stage-1 finding is in the audited code, so the auditor does not
-  report one again.
+- Of stage 1's findings that hold, only AIR-006 is in the audited code,
+  and stage 1's report says why, so the auditor need not report the
+  others again.
 
 ### Negative
 
