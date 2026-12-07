@@ -6,6 +6,19 @@
 - **Roadmap issue:** [#380](https://github.com/gonzafg2/quantumssh/issues/380), which tracks this decision. Phase 3 ([#248](https://github.com/gonzafg2/quantumssh/issues/248)) has no item for it; §5 proposes where it goes.
 - **Implementation PR:** TBD. Nothing is implemented until this RFC is accepted.
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-07** ([PR #402](https://github.com/gonzafg2/quantumssh/pull/402)): two statements were wrong at acceptance,
+>   as the recheck that the ninth unresolved question asks for found:
+>   - The Drawbacks said `draft-ietf-sshm-composite-sigs` is at `-00`.
+>     `-01` was published on 2026-11-17. It changes nothing in the
+>     encoding of `ssh-mldsa44-ed25519`. The Drawbacks now say so.
+>   - The Prior art cited NIST IR 8547's initial public draft of November
+>     2024. The final report was published in October 2026. Its Table 2
+>     gives EdDSA at 128 bits of classical strength "Deprecated after
+>     2030" and "Disallowed after 2035". The initial draft gave it only
+>     the disallow date. The Prior art now cites the final report.
+
 ## Summary
 
 User authentication is the one layer of QuantumSSH that is still
@@ -532,7 +545,8 @@ Not in this RFC's pull request. Once the RFC is accepted:
   user the move is a step down against the larger risk of today.
   Once Ed25519 is refused, those users have no alternative.
 - **The identifier and the encoding come from an Internet-Draft.**
-  `draft-ietf-sshm-composite-sigs` is at `-00` and "the encoding can
+  `draft-ietf-sshm-composite-sigs` is at `-01` (2026-11-17), whose
+  encoding of `ssh-mldsa44-ed25519` is `-00`'s, and "the encoding can
   still change" (RFC-0012's Drawbacks). OpenSSH 10.6 already required
   regenerating the keys that 10.4 and 10.5 wrote. For the host key
   such a change costs one key for each server. For user keys it costs
@@ -582,10 +596,10 @@ Not in this RFC's pull request. Once the RFC is accepted:
   notes for this RFC.
 - **`draft-ietf-sshm-composite-sigs`.** The algorithm and its
   encodings.
-- **NIST IR 8547**, initial public draft of November 2024, as
-  RFC-0007 reads it: deprecation around 2030 and disallowance around
-  2035. The author did not read it again for this RFC. The dates
-  that apply to Ed25519 are to be checked against its current text.
+- **NIST IR 8547**, final, October 2026
+  (<https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf>). Its
+  Table 2 gives EdDSA at 128 bits of classical strength "Deprecated
+  after 2030" and "Disallowed after 2035".
 
 ## Unresolved questions
 
