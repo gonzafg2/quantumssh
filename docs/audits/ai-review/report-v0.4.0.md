@@ -26,9 +26,9 @@ unedited in [`triage/v0.4.0/`](triage/v0.4.0/).
 - **The severity:** the maintainer's, on ADR-0084 §3's scale. Each
   GitHub advisory carries GitHub's own label, which follows its CVSS
   vector and can differ.
-- **Stage 2,** the independent audit, reviews `v0.4.3`
-  ([ADR-0096](../../adr/0096-freeze-v0.4.3-for-the-independent-audit.md)).
-  It has every fix below except those in `0.4.4`.
+- **Stage 2,** the independent audit, reviews `v0.4.4`
+  ([ADR-0099](../../adr/0099-freeze-v0.4.4-for-the-independent-audit.md)),
+  which has every fix below.
 
 ## Summary
 
