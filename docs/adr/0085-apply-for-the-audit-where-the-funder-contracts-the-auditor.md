@@ -1,7 +1,7 @@
 # ADR 0085: Apply for the audit first where the funder contracts the auditor, and create no non-profit for now
 
-- **Status:** Proposed; the **When** of §1's OSTIF row ("Now") is superseded by [ADR-0088](0088-contact-ostif-once-the-tag-for-the-audit-exists.md), which contacts OSTIF once the tag for the audit exists
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-03)
+- **Status:** Accepted; the **When** of §1's OSTIF row ("Now") is superseded by [ADR-0088](0088-contact-ostif-once-the-tag-for-the-audit-exists.md), which contacts OSTIF once the tag for the audit exists
+- **Date:** 2026-12-07 (accepted once §1's first three applications went out, all naming `v0.4.4` ([ADR-0099](0099-freeze-v0.4.4-for-the-independent-audit.md)), as [#248](https://github.com/gonzafg2/quantumssh/issues/248) records; drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
   - Implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §3, §4 and the third item of its §6 (Accepted 2026-12-03; [#336](https://github.com/gonzafg2/quantumssh/pull/336)). Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
