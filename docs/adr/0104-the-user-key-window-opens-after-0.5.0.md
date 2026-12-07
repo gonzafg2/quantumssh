@@ -41,6 +41,9 @@ now, and the code after `0.5.0`.
 
 - The pull request that implements ADR-0100 to ADR-0103 merges to
   `main` only once the tag `v0.5.0` exists.
+- Nothing in CI enforces this: the project lead, who authorizes each
+  merge, does. The implementing pull request cites this section in its
+  description.
 - Until then, these five ADRs stay Proposed. They become Accepted with
   that pull request.
 - The first release after `0.5.0` that includes it opens the window. Its

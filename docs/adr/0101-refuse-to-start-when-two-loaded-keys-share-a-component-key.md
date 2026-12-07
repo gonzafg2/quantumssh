@@ -88,8 +88,9 @@ that holds it, built once at startup.
 
 ### Positive
 
-- The server never accepts two credentials that share key material,
-  which the draft forbids, whatever their roles.
+- The server never loads two keys that share key material, which the
+  draft forbids, whatever their roles among the keys of §1.
+  Certificates are outside the check (§3).
 - It fails closed, like every other key-file error, and it runs once at
   startup, outside the pre-authentication surface.
 
