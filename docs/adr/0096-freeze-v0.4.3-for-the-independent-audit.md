@@ -1,6 +1,6 @@
 # ADR 0096: Freeze `v0.4.3` for the independent audit
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded by [ADR-0099](0099-freeze-v0.4.4-for-the-independent-audit.md), which freezes `v0.4.4`
 - **Date:** 2026-12-05 (accepted with the implementing PR [#375](https://github.com/gonzafg2/quantumssh/pull/375); drafted 2026-12-05)
 - **Deciders:** Project lead
 - **Related:**

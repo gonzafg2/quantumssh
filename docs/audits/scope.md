@@ -17,11 +17,12 @@ Stage 1 sends this document, whole, to every run, with the prompt in
 | Stage | Tag | Commit |
 |---|---|---|
 | 1, the AI-assisted review | `v0.4.0` | `69bdcc75db128e576638cbc278e67930a1b7dddd` |
-| 2, the independent audit | `v0.4.3` ([ADR-0096](../adr/0096-freeze-v0.4.3-for-the-independent-audit.md)) | `a1ae74b25ccc9efdf897c62fff076ae7b53ca3a9` |
+| 2, the independent audit | `v0.4.4` ([ADR-0099](../adr/0099-freeze-v0.4.4-for-the-independent-audit.md)) | `1dcfb46408fc310806f2b8a94d2c37f651a5de4e` |
 
-Every path and line number below is at the stage's commit. The line
-counts are stage 1's, inline tests included. No file in scope was
-added, moved or removed between the two commits.
+Every path below is at the stage's commit. Each area gives its line
+count at both commits, inline tests included. Area 6 has two files that
+`v0.4.0` does not. No other file in scope was added, moved or removed
+between the two commits.
 
 ## The areas, in priority order
 
@@ -36,7 +37,8 @@ do not name is still a finding.
 
 ### 1. The pre-authentication path
 
-- **Code** (5,956 lines), in `crates/quantumssh-core/src/`:
+- **Code** (5,956 lines at `v0.4.0`, 6,323 at `v0.4.4`), in
+  `crates/quantumssh-core/src/`:
   - `wire.rs`, the version exchange and the binary packet layer;
   - `kex.rs`, the hybrid key exchange `mlkem768x25519-sha256`, with
     strict-kex;
@@ -68,11 +70,12 @@ do not name is still a finding.
 
 ### 2. Authentication
 
-- **Code** (2,154 lines): `auth.rs` and `cert.rs`, in
-  `crates/quantumssh-core/src/`.
+- **Code** (2,154 lines at `v0.4.0`, 2,410 at `v0.4.4`): `auth.rs`
+  and `cert.rs`, in `crates/quantumssh-core/src/`.
 - **Threat model:** §2.2, §5.3, §6.3.
 - **Decisions:** ADR-0040, `authorized_keys` options; RFC-0008 with
-  ADR-0050 and ADR-0051, user certificates.
+  ADR-0050 and ADR-0051, user certificates; since `v0.4.0`, ADR-0097,
+  the order of a certificate's options and extensions.
 - **Questions:**
   - Does a signature bind the session identifier, the user name, the
     service and the key, as RFC 4252 requires?
@@ -84,7 +87,7 @@ do not name is still a finding.
 
 ### 3. The account-mode privilege boundary
 
-- **Code** (3,121 lines):
+- **Code** (3,121 lines at `v0.4.0`, 3,246 at `v0.4.4`):
   - `launcher/` (`mod.rs`, `client.rs`, `runtime.rs`), the root
     launcher and its protocol;
   - `session_helper.rs` and `account.rs`, the identity change and its
@@ -94,7 +97,11 @@ do not name is still a finding.
     unit, which the release tarball ships (ADR-0067, ADR-0073).
 - **Threat model:** §2.5, §4.2, §4.5, and §8.12 for what
   service-account mode leaves out.
-- **Decisions:** RFC-0019, RFC-0020, RFC-0021, and ADR-0063 to ADR-0074.
+- **Decisions:** RFC-0019, RFC-0020, RFC-0021, and ADR-0063 to ADR-0074;
+  since `v0.4.0`:
+  - ADR-0090, the launcher's reaps;
+  - ADR-0092, StrictModes;
+  - RFC-0024 with ADR-0094, the network server's session keyring.
 - **Questions:**
   - Who can reach the launcher, and can a request it accepts name an
     account the configuration does not list?
@@ -110,7 +117,8 @@ do not name is still a finding.
 
 ### 4. The session layer
 
-- **Code** (5,694 lines), in `crates/quantumssh-core/src/`:
+- **Code** (5,694 lines at `v0.4.0`, 5,947 at `v0.4.4`), in
+  `crates/quantumssh-core/src/`:
   - `channel.rs`, channels and their windows;
   - `exec.rs`;
   - `pty.rs`;
@@ -118,7 +126,8 @@ do not name is still a finding.
 - **Threat model:** §2.1, §2.5, §2.7, §5.4.
 - **Decisions:**
   - ADR-0024, ADR-0042 and RFC-0014, the audit log;
-  - RFC-0013, ADR-0041, ADR-0076 and ADR-0077, SFTP.
+  - RFC-0013, ADR-0041, ADR-0076 and ADR-0077, SFTP;
+  - since `v0.4.0`, ADR-0090, the session leader's reap.
 - **Questions:**
   - Can window or packet-size arithmetic overflow, or let a peer make
     the server buffer without bound?
@@ -132,7 +141,7 @@ do not name is still a finding.
 
 ### 5. The rest of the server
 
-- **Code** (4,419 lines):
+- **Code** (4,419 lines at `v0.4.0`, 4,857 at `v0.4.4`):
   - `admission.rs`, `server.rs` and `lib.rs`, in
     `crates/quantumssh-core/src/`;
   - `main.rs`, `config.rs`, `keygen.rs`, `log_fields.rs`,
@@ -144,7 +153,11 @@ do not name is still a finding.
 - **Decisions:**
   - ADR-0043, systemd;
   - RFC-0014 and ADR-0046, the JSON log encoder;
-  - RFC-0018 and ADR-0058, `quantumssh keygen`.
+  - RFC-0018 and ADR-0058, `quantumssh keygen`;
+  - since `v0.4.0`:
+    - ADR-0091 and ADR-0095, the files `keygen` and the server refuse;
+    - ADR-0092, StrictModes;
+    - ADR-0093, how the host key is read.
 - **Questions:**
   - Does an invalid or missing configuration value fail closed?
   - Do admission limits hold against a single peer that opens
@@ -156,16 +169,17 @@ do not name is still a finding.
 
 ### 6. Release integrity
 
-- **Code** (1,168 lines):
+- **Code** (1,168 lines at `v0.4.0`, 1,343 at `v0.4.4`):
   - `.github/workflows/release.yml`;
   - `scripts/release/` (`build.sh`, `check-binary.sh`, `package.sh`,
-    `pinned-signature-check.sh`);
+    `pinned-signature-check.sh`, and at `v0.4.4` also
+    `check-gate-records.sh` and `release-notes.sh`);
   - `scripts/rebuild-release.sh`, `scripts/verify-release.sh` and
     `scripts/verify-download.sh`;
   - the pin set, `keys/release-keys.txt`.
 - **Threat model:** §6.4.
 - **Decisions:** ADR-0053, ADR-0054, ADR-0057, and RFC-0022 with
-  ADR-0078 to ADR-0082.
+  ADR-0078 to ADR-0082; since `v0.4.0`, ADR-0098, the draft's notes.
 - **Questions:**
   - Can anyone but the release key's holder produce a `SHA256SUMS` that
     `verify-download.sh` accepts?
