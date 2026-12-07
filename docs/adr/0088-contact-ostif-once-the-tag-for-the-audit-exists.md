@@ -1,7 +1,7 @@
 # ADR 0088: Contact OSTIF once the tag for the audit exists
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-04)
+- **Status:** Accepted
+- **Date:** 2026-12-07 (accepted once OSTIF was contacted, after [ADR-0099](0099-freeze-v0.4.4-for-the-independent-audit.md) named `v0.4.4` as the tag for the audit, as [#248](https://github.com/gonzafg2/quantumssh/issues/248) records; drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**
   - Supersedes the **When** of the OSTIF row in [ADR-0085](0085-apply-for-the-audit-where-the-funder-contracts-the-auditor.md) §1, which read "Now, through its intake form". The rest of ADR-0085 stands. Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
