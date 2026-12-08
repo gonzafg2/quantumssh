@@ -432,7 +432,7 @@ The project has one maintainer, who holds every account and key below.
 | The maintainer's GitHub account | Administers the repository: settings, branch protection, rulesets and security advisories. Its admin role is the only one that may create `v*` tags | [ADR-0008](./adr/0008-branch-protection-zero-required-reviews.md), [ADR-0053](./adr/0053-release-workflow.md) §4 |
 | Commit-signing SSH key (Ed25519) | Signs every commit, and authenticates to GitHub | [ADR-0006](./adr/0006-commit-signing-ssh-not-gpg.md) |
 | Project PGP key | Decrypts reports sent to `security@`; its primary signs release tags and each `SHA256SUMS` | [ADR-0005](./adr/0005-pgp-key-two-year-expiry.md), [ADR-0057](./adr/0057-release-signing-with-the-project-pgp-key.md) |
-| Cloudflare account | The DNS zone, `_release-key` included, TLS, the Redirect Rule and Email Routing | [ADR-0001](./adr/0001-dns-host-cloudflare.md), [ADR-0057](./adr/0057-release-signing-with-the-project-pgp-key.md) |
+| Cloudflare account | The DNS zone, `_release-key` included, TLS, the Redirect Rules, `security.txt` and Email Routing | [ADR-0001](./adr/0001-dns-host-cloudflare.md), [ADR-0057](./adr/0057-release-signing-with-the-project-pgp-key.md), [ADR-0105](./adr/0105-serve-security-txt-from-cloudflare-outside-the-redirect-rule.md) |
 | Namecheap account | The `.org` registration and the DS record | [ADR-0002](./adr/0002-registrar-namecheap.md) |
 | Each workflow's `GITHUB_TOKEN` | What its job declares. Only `gate-image.yml`'s `publish` job, on `main`, can write packages | [ADR-0059](./adr/0059-gate-image-published-to-ghcr.md) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Runs the Claude reviewer (`claude-code-review.yml`, `claude.yml`) | [ADR-0033](./adr/0033-proof-of-review-for-every-automated-reviewer.md) |
