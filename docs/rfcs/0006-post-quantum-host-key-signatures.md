@@ -6,6 +6,30 @@
 - **Roadmap issue:** [`#40`](https://github.com/gonzafg2/quantumssh/issues/40)
 - **Implementation PR:** TBD — **gated**; no implementation lands until both adoption gates in [§Reference-level explanation](#reference-level-explanation) fire.
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-08** ([PR #413](https://github.com/gonzafg2/quantumssh/pull/413)): two
+>   statements about NIST IR 8547 were wrong at acceptance. The only
+>   version then was the initial public draft of November 2024
+>   (<https://doi.org/10.6028/NIST.IR.8547.ipd>). The final report
+>   (October 2026, <https://doi.org/10.6028/NIST.IR.8547>) gives EdDSA
+>   both dates, "Deprecated after 2030" and "Disallowed after 2035".
+>   The decision does not change: the backstop is the disallow date,
+>   which the draft and the final report both put after 2035.
+>   - The deprecation backstop said the report deprecates all
+>     elliptic-curve signatures across 2030–2035. The draft's Table 2
+>     gives "Deprecated after 2030" only to ECDSA and RSA at 112 bits
+>     of security strength. EdDSA, and ECDSA and RSA at 128 bits or
+>     more, have only "Disallowed after 2035". The paragraph now says
+>     so.
+>   - The Rationale said the report disallows elliptic-curve
+>     signatures "by 2035". The draft says "Disallowed after 2035",
+>     and the Rationale now says "after 2035".
+>   - The Summary's "NIST IR 8547 deprecation window (2030–2035)" is
+>     left as written, to be read with this note: in the draft those
+>     years held no deprecation of Ed25519, only its disallow date at
+>     their end.
+
 ## Summary
 
 QuantumSSH authenticates the host with a **classical** `ssh-ed25519`
@@ -151,9 +175,11 @@ ADR** for the host-key entry that
 `ssh-ed25519` only — the negotiation profile is Accepted and immutable
 except by a superseding decision.
 
-**Deprecation backstop.** NIST IR 8547 deprecates quantum-vulnerable
-signatures (including all elliptic-curve signatures) across 2030–2035
-(disallow at the end of the window). This RFC commits to completing the
+**Deprecation backstop.** NIST IR 8547's initial public draft (November
+2024, Table 2) disallows every quantum-vulnerable signature after 2035,
+and deprecates after 2030 only those at 112 bits of security strength.
+EdDSA, and so Ed25519, has only the disallow date, at the end of the
+2030–2035 window. This RFC commits to completing the
 migration **before** that window closes regardless of gate timing: if the
 gates have not fired by then, that itself becomes an escalation, not a
 reason to remain classical past a NIST disallow date.
@@ -191,7 +217,7 @@ reason to remain classical past a NIST disallow date.
   Because signatures have no harvest-now exposure (see Motivation), there
   is no urgency that outweighs shipping against an unstable identifier.
 - **Never migrate — Ed25519 forever.** Rejected: NIST IR 8547 disallows
-  elliptic-curve signatures by 2035, and a live-MITM forgery becomes
+  elliptic-curve signatures after 2035, and a live-MITM forgery becomes
   possible once a CRQC can break Ed25519. "SSH for the next 30 years"
   cannot rest on a signature NIST will have disallowed.
 - **Track a different composite draft** (rpe / sfluhrer / sun /
