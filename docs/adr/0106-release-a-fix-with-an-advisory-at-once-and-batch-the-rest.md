@@ -9,17 +9,27 @@
   - The release that carries the audit's fixes, `0.5.0`: [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) and [ADR-0104](0104-the-user-key-window-opens-after-0.5.0.md). The severity scale: [ADR-0084](0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md) §3.
   - Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
 
+> **Post-acceptance errata** (per [ADR-0015](0015-permit-annotated-errata-in-adrs.md)):
+>
+> - **2026-12-08** ([PR #410](https://github.com/gonzafg2/quantumssh/pull/410)):
+>   The Context dated the three stage-1 releases by their changelog
+>   headings, which date the release commit (2026-12-04, 2026-12-05,
+>   2026-12-06), and called them "three consecutive days". They were
+>   published on 2026-12-05 (`0.4.2` and `0.4.3`) and 2026-12-07
+>   (`0.4.4`), as the stage-1 report and ADR-0099 state. Corrected to the
+>   publication dates. The decision does not change.
+
 ## Context
 
 RFC-0023 left one question open: whether stage 1's fixes ship as
 `0.4.x` patch releases or wait for one release, decided by the
-maintainer per finding. Stage 1 shipped them in three releases on three
-consecutive days:
+maintainer per finding. Stage 1 shipped them in three releases,
+published on 2026-12-05 and 2026-12-07:
 
-- `0.4.2` (2026-12-04): the fixes with an advisory, five of them, and
+- `0.4.2` (2026-12-05): the fixes with an advisory, five of them, and
   the others confirmed by then;
 - `0.4.3` (2026-12-05): two Low fixes, no advisory;
-- `0.4.4` (2026-12-06): one Low and eleven Informational fixes, no
+- `0.4.4` (2026-12-07): one Low and eleven Informational fixes, no
   advisory.
 
 Each release had its reason, but no rule was written. OSTIF's
