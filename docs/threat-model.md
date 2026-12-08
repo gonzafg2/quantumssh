@@ -2174,11 +2174,18 @@ for its closure.
   *Quantum-Readiness: Migration to Post-Quantum Cryptography*,
   21 August 2023.
   <https://www.cisa.gov/sites/default/files/2023-08/Quantum-Readiness_Final_CLEAR_508c%20(3).pdf>
-- NIST IR 8547 (Initial Public Draft), *Transition to Post-Quantum
-  Cryptography Standards*, November 2024 — establishes deprecation
-  of quantum-vulnerable algorithms by 2030 and disallowance after
-  2035 as NIST's policy proxy for the CRQC timeline.
-  <https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf>
+- NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*,
+  October 2026 (final; it obsoletes the initial public draft of
+  November 2024). "NIST will deprecate quantum-vulnerable public-key
+  cryptography after 2030 and disallow its use under NIST standards
+  and guidelines after 2035" (§4). Tables 2 and 4 give both dates to
+  every quantum-vulnerable signature and key-establishment family,
+  EdDSA and elliptic-curve Diffie-Hellman among them; the draft gave
+  the deprecation date only at 112 bits of security strength. The
+  dates are rules for use under NIST standards; the report gives no
+  date for a CRQC.
+  <https://doi.org/10.6028/NIST.IR.8547>
+  <https://csrc.nist.gov/pubs/ir/8547/final>
 - Michele Mosca, *Cybersecurity in an era with quantum computers:
   will we be ready?*, Cryptology ePrint Archive Paper 2015/1075,
   5 November 2015 (canonical reference for the *x + y > z*
