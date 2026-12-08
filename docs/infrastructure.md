@@ -52,7 +52,7 @@ flowchart LR
     subgraph CF["DNS host + edge (Cloudflare)"]
         Zone["Authoritative zone<br/>DNSSEC ECDSA P-256"]
         Edge["Edge proxy<br/>Universal SSL<br/>HSTS"]
-        Rules["Redirect Rule<br/>apex + www -> repo"]
+        Rules["Redirect Rules<br/>apex + www -> repo<br/>security.txt"]
         Mail["Email Routing<br/>security@ conduct@"]
         Zone --> Edge
         Zone --> Rules
@@ -184,14 +184,33 @@ staying on the project's own host. This shape is required for HSTS
 preload-list eligibility — see
 [ADR-0014](./adr/0014-hsts-preload-submitted.md).
 
+### `security.txt`
+
+`https://quantumssh.org/.well-known/security.txt`, and the same path on
+`www`, is served by Cloudflare's `security.txt` setting, since
+2026-12-04
+([ADR-0105](./adr/0105-serve-security-txt-from-cloudflare-outside-the-redirect-rule.md)).
+It lists the contacts, the key and the policy of
+[`SECURITY.md`](../SECURITY.md), and expires on 2027-12-03. Two
+Redirect Rules make room for it:
+
+| Order | Rule | Matches | Sends to |
+|---|---|---|---|
+| 1 | `Redirect quantumssh.org to GitHub` | HTTPS on the apex or `www`, any path but `/.well-known/security.txt` | The repository, keeping the path |
+| 2 | `security.txt: HTTP to HTTPS on the same host` | Plain HTTP for `/.well-known/security.txt` | The same URL over HTTPS |
+
+Rule 2 exists because the setting answers before "Always Use HTTPS".
+The file is unsigned: the setting has no field for a signature.
+
 ### TLS posture
 
 TLS 1.0 and TLS 1.1 are rejected at handshake time; TLS 1.2 and TLS 1.3
 are supported with modern AEAD ciphers only. The HSTS header is served
 with `max-age=31536000; includeSubDomains; preload` (one year). The
-domain has been **submitted** to the browser HSTS preload list
-(`hstspreload.org` status: `pending`, awaiting inclusion in the next
-Chromium release; other browsers follow on their own cadence).
+domain is on the browser HSTS preload list (`hstspreload.org`
+status: `preloaded` when checked on 2026-12-07). It was submitted on
+2026-05-11;
+browsers other than Chromium follow the list on their own cadence.
 
 Decision rationale: the original ADR setting the header lives at
 [ADR-0003](./adr/0003-hsts-preload-deferred.md); the subsequent bump
@@ -537,6 +556,8 @@ mechanism): see [ADR-0011](./adr/0011-ci-guards-workspace-state.md).
 | Date | Event |
 |---|---|
 | 2027-05-10 | Annual security posture review |
+| 2027-11-03 | `security.txt`: renew `Expires` in Cloudflare, 30 days before it passes ([ADR-0105](./adr/0105-serve-security-txt-from-cloudflare-outside-the-redirect-rule.md)) |
+| 2027-12-03 | `security.txt` expires |
 | 2028-03-10 | PGP rotation: 60-day warning before expiry |
 | 2028-04-09 | PGP rotation: 30-day final warning |
 | 2028-05-09 | Project PGP key expires |
