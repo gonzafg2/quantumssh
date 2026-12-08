@@ -1064,8 +1064,8 @@ its musl release builds too.
 **Procedure exemplar.** CVE-2026-123158 ("sshole"), fixed in
 OpenSSH Portable 10.6p2 on 2026-11-05, on Linux systems with musl
 libc and PAM disabled, which includes Alpine's default `sshd`. For
-an account whose `/etc/shadow` password field is `*`, locked
-against password login, that field is no usable salt, so `sshd`
+an account with no password set, whose `/etc/shadow` password
+field is `*`, that field is no usable salt, so `sshd`
 hashed the submitted password with the salt of another account's
 hash (`pick_salt()` in `openbsd-compat/xcrypt.c`). With a SHA-512
 salt, musl's `crypt()` rejects a key longer than 256 bytes and
@@ -1074,8 +1074,9 @@ returns `*`, its error marker, which compared equal to the stored
 the range. It is a logic bug at the seam between `sshd` and libc,
 not a memory-safety bug, and `PasswordAuthentication no` avoided
 it. References: the OpenSSH 10.6p2 release notes
-(<https://www.openssh.org/releasenotes.html>); musl
-`src/crypt/crypt_sha512.c` (`KEY_MAX`); OpenSSH 10.6p1
+(<https://www.openssh.org/releasenotes.html>); Alpine's advisory
+(<https://alpinelinux.org/posts/2026-11-05-openssh-password-authentication-bypass/>);
+musl `src/crypt/crypt_sha512.c` (`KEY_MAX`); OpenSSH 10.6p1
 `auth-passwd.c` (`sys_auth_passwd`, `MAX_PASSWORD_LEN`).
 
 ### 5.4 Session and channel layer
@@ -1733,8 +1734,10 @@ operators must account for. The principal items, by category, are:
   closes the host-key half of the exposure described here, provided
   clients remove the old Ed25519 key from `known_hosts`. The user-key
   half persists: user authentication stays classical
-  `ssh-ed25519`, and post-quantum user keys are a separate, still
-  open decision (RFC-0006 §Future possibilities).
+  `ssh-ed25519`. Post-quantum user keys are decided and not shipped
+  yet: [RFC-0025](rfcs/0025-post-quantum-user-keys.md), accepted on
+  2026-12-06, has the server accept `ssh-mldsa44-ed25519` user keys
+  beside `ssh-ed25519` for a window, then alone.
 - **Implementation flaws not caught by review, tests, or fuzzing.**
   The Phase-3 security audit is the principal compensating control;
   the project's posture is that bugs will exist and the goal is to
