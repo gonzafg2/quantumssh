@@ -34,8 +34,9 @@ crates; the two crates landed in M0 (#62, 2026-06-12) — see
 This document is gap-honest. The project does **not** currently publish
 an SLO or a status page, does not run a third-party security audit (one
 is planned for Phase 3 per the roadmap in `README.md`), and does not
-operate a bug bounty programme. The single-maintainer governance during
-Phases 0-2 is documented in [`GOVERNANCE.md`](../GOVERNANCE.md), as is
+operate a bug bounty programme. The single-maintainer governance, which
+lasts until the transition to a maintainer team, is documented in
+[`GOVERNANCE.md`](../GOVERNANCE.md), as is
 the formal commitment to transition to a maintainer team when criteria
 are met. None of those gaps are hidden in the verification recipes:
 [`operations.md`](./operations.md) tells external observers what they

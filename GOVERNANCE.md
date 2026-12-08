@@ -12,8 +12,9 @@ things down when they matter.
 
 ## Current model: temporary BDFL
 
-QuantumSSH is in **Phase 0 to Phase 2** of the roadmap (see `README.md`).
-During this period, the project is led by a single benevolent dictator:
+Until the transition to a maintainer team described below, the
+project is led by a single benevolent dictator, whatever phase of the
+roadmap (see `README.md`) it is in:
 
 - **Gonzalo Fleming Garrido** (Fleming Science and Technologies SpA),
   project lead and initial maintainer.
@@ -33,6 +34,9 @@ model when both of the following conditions are met:
    contributions across at least six consecutive months.
 2. The project has shipped a **`0.1.0` public release**, marking the end
    of Phase 2 of the roadmap.
+
+The second condition has held since `0.1.0` was released on
+2026-11-03. The first has not.
 
 When those conditions hold, the project lead will:
 
@@ -60,8 +64,9 @@ In all phases:
   comment period, the RFC is accepted.
 - **Project-shaping decisions** (governance changes, license-related
   decisions, code of conduct changes, scope changes that contradict the
-  README) require explicit affirmation from the project lead during
-  Phases 0-2, and from a majority of the maintainer team thereafter.
+  README) require explicit affirmation from the project lead until the
+  transition to a maintainer team, and from a majority of the
+  maintainer team after it.
 
 Lazy consensus does not mean silence is approval forever. If you object
 to an RFC, say so on the RFC pull request before the comment period
