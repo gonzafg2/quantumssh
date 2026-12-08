@@ -190,7 +190,16 @@ the following:
   (`no-strict-kex`) before it sends a host key. To trust the key before a
   first connection, add the `.pub` line to the client's `known_hosts`
   with the host in front: `[<host>]:<port> ssh-mldsa44-ed25519 AAAA…`, or
-  `<host> ssh-mldsa44-ed25519 AAAA…` on port 22.
+  `<host> ssh-mldsa44-ed25519 AAAA…` on port 22. On the server, this
+  prints the line for the name and the port that clients connect to:
+
+  ```sh
+  printf '[%s]:%s %s\n' qssh.example.org 2222 \
+      "$(cut -d' ' -f1-2 /etc/quantumssh/ssh_host_mldsa44_ed25519_key.pub)"
+  ```
+
+  §10 says which file takes it on a client that also has an `ssh` older
+  than 10.6.
 - It never replaces a file, the key or its `.pub`. To rotate the key,
   move both aside, run `keygen` and the `chown` above again, publish the
   new fingerprint and restart. Each client then removes the old entry
@@ -225,7 +234,11 @@ generate a new key: do not reuse the Ed25519 half of an existing key
 other type, `ssh-ed25519` included, stops the server at startup with
 `invalid_host_key`.
 
-`authorized_keys` takes plain `ssh-ed25519` lines. A line with options
+`authorized_keys` takes plain `ssh-ed25519` lines, and `your_key.pub`
+above is the user's public key. A user who has none creates it on the
+client with `ssh-keygen -t ed25519`: by default it writes
+`~/.ssh/id_ed25519` and its `.pub`, and it asks before it replaces a
+key that is already there. A line with options
 (`from=`, `command=`, `restrict` and the like) stops the server from
 starting until those options are enforced
 ([ADR-0040](adr/0040-refuse-authorized-keys-options-until-enforced.md)).
@@ -244,9 +257,23 @@ host_key = "/etc/quantumssh/ssh_host_mldsa44_ed25519_key"
 authorized_keys = "/etc/quantumssh/authorized_keys"
 ```
 
+A release tarball holds this file (step 1). From the directory where
+you extracted the tarball:
+
+```sh
+sudo install -m 0644 "quantumssh-$V-$T/config.toml" /etc/quantumssh/config.toml
+```
+
+After a build from source, save the block above to that path as root,
+then set its mode:
+
 ```sh
 sudo chmod 0644 /etc/quantumssh/config.toml
 ```
+
+`0.0.0.0` accepts connections on every interface of the host. To try
+the server from the host itself and from nowhere else, set
+`listen = "127.0.0.1:2222"`.
 
 These optional keys exist:
 
@@ -470,7 +497,10 @@ there.
 
 ## 5. Install and start the unit
 
-From the checkout, or from the extracted tarball of step 1. In account
+Run these inside the checkout or inside the extracted tarball of
+step 1, because the unit's path is relative: from the directory that
+step 1 downloaded into, `cd quantumssh` or `cd "quantumssh-$V-$T"`
+first. In account
 mode, run the account-mode unit's commands instead (§4, "Account mode",
 step 5): installing the reference unit over it would make the next
 start fail with `account mode must start as root`. The notes below hold
@@ -502,6 +532,27 @@ sudo systemctl enable --now quantumssh
   `known_hosts` stores the port with the host. Keeping the old entry trusted keeps
   the classical path open for anyone who can forge Ed25519
   (RFC-0012 §Why exactly one algorithm).
+
+Then connect, from a client of OpenSSH 10.6 or newer (§10):
+
+```sh
+ssh -p 2222 alice@qssh.example.org
+```
+
+- **The user name.** In service-account mode it selects nothing. A key
+  in `authorized_keys` logs in under any name, the client's default
+  included, and the session runs as `quantumssh`, in
+  `/var/lib/quantumssh`
+  ([RFC-0019](rfcs/0019-identity-model-ssh-user-name-to-os-account.md)).
+  In account mode the name is the account: `alice` above runs as
+  `alice`, and a name that is not listed fails as a wrong key does (§4,
+  "Account mode").
+- **The host key.** The first connection shows the key's fingerprint
+  and asks whether to trust it. Compare it with the one `keygen`
+  printed. To trust the key before that connection instead, and to pin
+  what the client accepts, see §10.
+- **Homebrew's client** runs by its full path,
+  `"$(brew --prefix openssh)/bin/ssh"` (§10).
 
 ## 6. Serving on port 22
 
@@ -627,7 +678,8 @@ any `Host`: the option applies only to the lines after it. Homebrew's
 
 The server offers one host-key algorithm and one key exchange. A client
 that accepts only those for this host loses nothing, and refuses
-anything else that answers at that name. In `~/.ssh/config`:
+anything else that answers at that name. In the client's configuration
+file, which "Where the block goes" names below:
 
 ```
 Host qssh.example.org
@@ -654,6 +706,58 @@ Host qssh.example.org
 These options do not cover user authentication, which stays
 `ssh-ed25519` until a release after `0.5.0` accepts composite user keys
 ([RFC-0025](rfcs/0025-post-quantum-user-keys.md)).
+
+**Where the block goes.** Not in a file that an `ssh` older than 10.6
+reads, on a machine that has one:
+
+- **The older `ssh` refuses the whole file,** for every host and not
+  only for this one, with "Bad key types 'ssh-mldsa44-ed25519'". A
+  client older than 9.9 adds "Bad SSH2 KexAlgorithms
+  'mlkem768x25519-sha256'". It does not know these names, and it checks
+  a value wherever it reads it, so a `Host` that does not match, an
+  `Include` and `IgnoreUnknown` do not avoid it.
+- **The older `ssh-keygen` refuses to edit a `known_hosts` file that
+  holds a composite key.** Its `-R` and `-H` fail for every host with
+  "is not a valid known_hosts file". The older `ssh` still connects
+  with that file.
+
+So the block and the host key's line (step 3) both go where only a
+10.6 client reads them:
+
+| The machine's OpenSSH | The block | The host key's line |
+|---|---|---|
+| 10.6 or newer, and no other | `~/.ssh/config` | `~/.ssh/known_hosts` |
+| Homebrew's, next to an older one: the system's on macOS, the distribution's on Linux | `$(brew --prefix)/etc/ssh/ssh_config` | `$(brew --prefix)/etc/ssh/ssh_known_hosts` |
+
+Homebrew's `ssh` reads those two files of its own besides the ones in
+`~/.ssh`, and the older `ssh` never reads them. The cost is that they
+serve every user of that Homebrew rather than one, and that a value
+`~/.ssh/config` sets for the same host wins over the block. To see what
+a client will use for the host:
+
+```sh
+"$(brew --prefix openssh)/bin/ssh" -G qssh.example.org |
+    grep -E '^(hostkeyalgorithms|kexalgorithms|stricthostkeychecking) '
+```
+
+With no file at all, the same three options go on the command line,
+where an older `ssh` never sees them:
+
+```sh
+"$(brew --prefix openssh)/bin/ssh" -p 2222 \
+    -o HostKeyAlgorithms=ssh-mldsa44-ed25519 \
+    -o KexAlgorithms=mlkem768x25519-sha256 \
+    -o StrictHostKeyChecking=yes alice@qssh.example.org
+```
+
+Only a 10.6 `ssh-keygen` removes a composite key's line, as a key
+rotation requires (step 3). It edits `~/.ssh/known_hosts` unless `-f`
+names another file, so for Homebrew's file:
+
+```sh
+"$(brew --prefix openssh)/bin/ssh-keygen" -R '[qssh.example.org]:2222' \
+    -f "$(brew --prefix)/etc/ssh/ssh_known_hosts"
+```
 
 ## 11. Windows through WSL2
 
@@ -708,11 +812,19 @@ E="$(brew --prefix)/etc/quantumssh"
 quantumssh keygen "$E/ssh_host_mldsa44_ed25519_key"
 install -m 0644 ~/.ssh/id_ed25519.pub "$E/authorized_keys"
 brew services start quantumssh
-"$(brew --prefix openssh)/bin/ssh" -p 2222 "$USER@127.0.0.1"
+printf '[127.0.0.1]:2222 %s\n' \
+    "$(cut -d' ' -f1-2 "$E/ssh_host_mldsa44_ed25519_key.pub")" > "$E/known_hosts"
+"$(brew --prefix openssh)/bin/ssh" -p 2222 \
+    -o HostKeyAlgorithms=ssh-mldsa44-ed25519 \
+    -o KexAlgorithms=mlkem768x25519-sha256 \
+    -o StrictHostKeyChecking=yes \
+    -o UserKnownHostsFile="$E/known_hosts" "$USER@127.0.0.1"
 ```
 
 - Installing by the full name trusts that formula (Homebrew's tap
   trust).
+- `~/.ssh/id_ed25519.pub` is your user key. `ssh-keygen -t ed25519`
+  creates it if you have none (step 3).
 - The formula writes `$(brew --prefix)/etc/quantumssh/config.toml` once,
   and an upgrade keeps your edits. Its paths point inside that
   directory, and its `listen` is `127.0.0.1:2222`.
@@ -724,6 +836,32 @@ brew services start quantumssh
   owns the Homebrew prefix.
 - `brew install` trusts the formula's `sha256`, not the PGP signature.
   For the full chain, verify the tarball as in step 1.
+- The last two commands trust the host key and pin the connection (§10)
+  without writing under `~/.ssh`. The key's line goes in a `known_hosts`
+  file of the evaluation's own, and the three options go on the command
+  line, so an older `ssh` on the machine is not affected (§10, "Where
+  the block goes").
+- The user name selects nothing here: any name logs in, and the session
+  runs as the user who started the service (step 5).
+
+**Stop it and remove it.** `brew services start` also registers the
+server to start at every login, until `brew services stop`:
+
+```sh
+brew services stop quantumssh
+brew uninstall quantumssh
+rm -r "$(brew --prefix)/etc/quantumssh"
+rm -f "$(brew --prefix)/var/log/quantumssh.log"
+```
+
+- `brew uninstall` leaves the configuration directory, and says so.
+  The `rm -r` removes it, with the host key, `authorized_keys` and the
+  evaluation's `known_hosts`.
+- The last `rm` removes the service's log.
+- Where the first `chmod` removed a group write bit, as on macOS,
+  `chmod g+w "$(brew --prefix)/etc"` gives it back.
+- `brew untap gonzafg2/quantumssh` removes the tap, and
+  `brew uninstall openssh` the client, if nothing else uses it.
 
 **This is not the deployment the rest of this guide describes.**
 `brew services` runs the server as the user who started it, on macOS
