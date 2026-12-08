@@ -194,8 +194,10 @@ check a download. By kind:
   release key follows the pin set and the recipe in
   [Verifying a release](#verifying-a-release).
 - **A tampered workflow or gate image.** The maintainer restores it
-  from a known-good commit or digest, and the advisory names every
-  release it built.
+  from a known-good commit or digest, and rotates every secret and
+  token it could reach
+  ([access and credentials](docs/infrastructure.md#access-and-credentials)).
+  The advisory names every release it built.
 - **A compromised crate that `Cargo.lock` pins.** The maintainer moves
   to a version without the compromise, or drops the crate, and tells
   its upstream maintainers. The advisory names every release that
