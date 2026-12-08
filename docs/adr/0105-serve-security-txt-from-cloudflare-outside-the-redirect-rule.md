@@ -1,7 +1,7 @@
 # ADR 0105: Serve `security.txt` from Cloudflare, outside the Redirect Rule
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted
+- **Date:** 2026-12-08 (accepted by the project lead; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Supersedes the filter expression and the target of the Redirect Rule in [ADR-0014](0014-hsts-preload-submitted.md) §1. The rest of ADR-0014 stands: the `ssl` clause, the two-hop chain for HTTP, and the preload submission.
