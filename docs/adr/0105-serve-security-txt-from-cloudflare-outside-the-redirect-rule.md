@@ -36,6 +36,12 @@ The project lead chose on 2026-12-07 to keep the path again, and to
 send plain HTTP for the file to HTTPS on the same host. Both were set
 that day.
 
+The review of this ADR found a third problem: the file named only the
+apex as its `Canonical` URI, although it is served on `www` too. RFC
+9116 §2.5.2 says a file retrieved from a URI that no `Canonical` field
+lists "SHOULD NOT be trusted". A second `Canonical` field, for `www`,
+was added on 2026-12-07.
+
 ## Decision
 
 ### 1. The file
@@ -51,10 +57,13 @@ Cloudflare's `security.txt` setting serves the file on the apex and on
 | `Policy` | `https://github.com/gonzafg2/quantumssh/blob/main/SECURITY.md` |
 | `Preferred-Languages` | `en, es` |
 | `Canonical` | `https://quantumssh.org/.well-known/security.txt` |
+| `Canonical` | `https://www.quantumssh.org/.well-known/security.txt` |
 | `Expires` | `2027-12-03T00:00:00Z` |
 
 - **It follows `SECURITY.md`.** When a contact or the key changes, the
   file changes in the same step. `SECURITY.md` stays the policy.
+- **Every host that serves it is a `Canonical` URI.** A host added to
+  the zone that serves the file adds its URI to the field.
 - **It is unsigned.** The setting has no field for a signature. RFC 9116
   §2.3 recommends an OpenPGP cleartext signature but does not require
   one. The `Encryption` and `Policy` fields point into the repository,
@@ -114,7 +123,7 @@ Cloudflare evaluates them in this order:
 ### Alternative 1: serve the file from a Worker or a Pages site
 
 It would keep the file's text in the repository. Not chosen: it adds a
-deployment to a domain that has none, for a file of seven lines.
+deployment to a domain that has none, for a file of eight lines.
 
 ### Alternative 2: redirect the path to `SECURITY.md`
 
@@ -135,7 +144,8 @@ preload list.
 ## Verification
 
 - `curl -s https://quantumssh.org/.well-known/security.txt` prints the
-  fields of §1, and the same URL on `www` answers 200.
+  fields of §1, and the same URL on `www` prints them too, both
+  `Canonical` lines included.
 - `curl -sI http://quantumssh.org/.well-known/security.txt` answers 301
   to the same URL over HTTPS.
 - `curl -sI https://quantumssh.org/issues` answers 301 to

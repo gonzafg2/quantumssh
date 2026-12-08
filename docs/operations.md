@@ -129,10 +129,11 @@ curl -sI https://quantumssh.org/issues | grep -i '^location'
 curl -sI http://quantumssh.org/issues | grep -i '^location'
 # Expected: Location: https://quantumssh.org/issues
 
-# security.txt is served over HTTPS, on the apex and on www:
+# security.txt is served over HTTPS, on the apex and on www, and each
+# host's URI is one of its Canonical fields (RFC 9116 §2.5.2):
 curl -s https://quantumssh.org/.well-known/security.txt
-curl -s -o /dev/null -w '%{http_code}\n' https://www.quantumssh.org/.well-known/security.txt
-# Expected: the fields of ADR-0105 §1, then 200
+curl -s https://www.quantumssh.org/.well-known/security.txt | grep '^Canonical'
+# Expected: the fields of ADR-0105 §1, then its two Canonical lines
 
 # and plain HTTP for it goes to HTTPS on the same host:
 curl -sI http://quantumssh.org/.well-known/security.txt | grep -i '^location'
