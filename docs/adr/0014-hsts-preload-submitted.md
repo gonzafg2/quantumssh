@@ -1,6 +1,6 @@
 # ADR 0014: Achieve HSTS preload-list eligibility and submit
 
-- **Status:** Accepted
+- **Status:** Accepted; the Redirect Rule's filter expression and target in §1 are superseded by [ADR-0105](0105-serve-security-txt-from-cloudflare-outside-the-redirect-rule.md) ([#405](https://github.com/gonzafg2/quantumssh/pull/405)), which is the rule's deployed state since 2026-12-07; the `ssl` clause, the two-hop chain and the preload submission stand
 - **Date:** 2026-05-11
 - **Deciders:** Project lead
 - **Related:** Fully completes the path that [ADR-0003](0003-hsts-preload-deferred.md) deferred. Builds on [ADR-0012](0012-hsts-max-age-bumped-to-one-year.md) (which removed the `max-age` blocker). See also [`docs/infrastructure.md` § "TLS posture"](../infrastructure.md#tls-posture) and the now-closed GitHub issue #10.

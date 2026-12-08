@@ -114,6 +114,41 @@ echo | openssl s_client -connect www.quantumssh.org:443 \
   openssl x509 -noout -issuer -subject -dates
 ```
 
+## Web redirect and `security.txt`
+
+Every path but one redirects to the repository, keeping the path; the
+one is `/.well-known/security.txt`, which Cloudflare serves
+([ADR-0105](./adr/0105-serve-security-txt-from-cloudflare-outside-the-redirect-rule.md)).
+
+```sh
+# The redirect keeps the path:
+curl -sI https://quantumssh.org/issues | grep -i '^location'
+# Expected: location: https://github.com/gonzafg2/quantumssh/issues
+
+# HTTP is upgraded on the same host first:
+curl -sI http://quantumssh.org/issues | grep -i '^location'
+# Expected: Location: https://quantumssh.org/issues
+
+# security.txt is served over HTTPS, on the apex and on www, and each
+# host's URI is one of its Canonical fields (RFC 9116 §2.5.2):
+curl -s https://quantumssh.org/.well-known/security.txt
+curl -s https://www.quantumssh.org/.well-known/security.txt | grep '^Canonical'
+# Expected: the fields of ADR-0105 §1, then its two Canonical lines
+
+# and plain HTTP for it goes to HTTPS on the same host:
+curl -sI http://quantumssh.org/.well-known/security.txt | grep -i '^location'
+# Expected: Location: https://quantumssh.org/.well-known/security.txt
+
+# HSTS preload: still eligible, and preloaded:
+curl -sS 'https://hstspreload.org/api/v2/preloadable?domain=quantumssh.org'
+# Expected: "errors": []
+curl -sS 'https://hstspreload.org/api/v2/status?domain=quantumssh.org'
+# Expected: "status": "preloaded"
+```
+
+Compare the file's `Contact` and `Encryption` fields with
+[`SECURITY.md`](../SECURITY.md); a difference is drift to report.
+
 ## Certificate Authority Authorization (CAA)
 
 The domain restricts which Certificate Authorities are allowed to issue
