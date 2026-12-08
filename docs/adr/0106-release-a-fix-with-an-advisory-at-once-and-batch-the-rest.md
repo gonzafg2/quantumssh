@@ -1,7 +1,7 @@
 # ADR 0106: Release a fix with an advisory at once, and batch the rest
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted
+- **Date:** 2026-12-08 (accepted by the project lead; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Answers, for stage 2 and after, the unresolved question "Releases between the stages" of [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md).
