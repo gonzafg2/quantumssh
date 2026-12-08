@@ -51,8 +51,9 @@ release earlier, and the release notes then say why.
 
 - A stage-2 finding with an advisory follows §1, as a `0.4.x` patch
   release.
-- The others land on `main` and ship in `0.5.0`, the release that
-  carries the audit's fixes (RFC-0023, ADR-0104).
+- The others land on `main` and ship in the next release, by §1 and
+  §2. That is `0.5.0` at the latest, the release that carries the
+  audit's fixes (RFC-0023, ADR-0104).
 
 ### 4. What does not change
 
