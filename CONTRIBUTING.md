@@ -59,9 +59,12 @@ See `GOVERNANCE.md` for the formal commitment.
    a pull request against `main`.
 4. **CI must be green** before review. The pre-merge checks are the
    same ones described below; you can run them all locally.
-5. **At least one maintainer review** is required to merge. Reviewers
-   will engage in substance, not nitpicks; if you disagree with feedback,
-   please push back.
+5. **A maintainer reviews** every contributed pull request before
+   merging it. Branch protection itself requires no approving review
+   while the project has one maintainer
+   ([ADR-0008](docs/adr/0008-branch-protection-zero-required-reviews.md)).
+   Reviewers will engage in substance, not nitpicks; if you disagree
+   with feedback, please push back.
 
 ## Local development
 
@@ -142,8 +145,11 @@ the issue or RFC the change is associated with.
   `#[cfg(test)] mod tests` blocks.
 - Integration and protocol tests live under each crate's `tests/`
   directory.
-- Cryptographic and protocol code should have property-based tests where
-  reasonable.
+- Property-based tests are welcome where they check something the unit
+  tests and the fuzz targets do not. The repository has none today:
+  fuzzing searches for the inputs a parser facing an adversary needs
+  ([ADR-0060](docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md),
+  Alternative 5).
 - Every pre-authentication parser of peer-supplied bytes has a
   `cargo-fuzz` target in `fuzz/`
   ([ADR-0060](docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)).

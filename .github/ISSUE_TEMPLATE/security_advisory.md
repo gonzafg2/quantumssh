@@ -18,7 +18,8 @@ Instead, please follow the embargoed-disclosure process described in
 - Email: `security@quantumssh.org`
 - PGP key fingerprint: see `SECURITY.md`
 - Default embargo: 90 days, extensible to 120 days
-- We acknowledge reports within 72 business hours
+- We acknowledge reports within 3 business days (Monday to Friday,
+  Chile time)
 
 We credit reporters in release notes and advisories. We coordinate CVE
 assignment through MITRE.

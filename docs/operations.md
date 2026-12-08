@@ -87,7 +87,8 @@ following posture:
 
 - TLS 1.2 and 1.3 supported; TLS 1.0 and 1.1 rejected.
 - Modern AEAD ciphers only (no CBC, no RC4, no export-grade).
-- HSTS active, `max-age=15552000` (six months), `includeSubDomains` set.
+- HSTS active, `max-age=31536000` (one year), `includeSubDomains` and
+  `preload` set ([ADR-0012](./adr/0012-hsts-max-age-bumped-to-one-year.md)).
 - Certificate issued by an authority listed in the project's CAA record.
 
 ```sh
@@ -105,7 +106,7 @@ echo | openssl s_client -connect www.quantumssh.org:443 \
 
 # HSTS header must be present:
 curl -sI https://www.quantumssh.org | grep -i strict-transport-security
-# Expected: strict-transport-security: max-age=15552000; includeSubDomains; preload
+# Expected: strict-transport-security: max-age=31536000; includeSubDomains; preload
 
 # Certificate metadata:
 echo | openssl s_client -connect www.quantumssh.org:443 \
