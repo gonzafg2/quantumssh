@@ -1064,8 +1064,10 @@ its musl release builds too.
 **Procedure exemplar.** CVE-2026-123158 ("sshole"), fixed in
 OpenSSH Portable 10.6p2 on 2026-11-05, on Linux systems with musl
 libc and PAM disabled, which includes Alpine's default `sshd`. For
-an account with no password set, whose `/etc/shadow` password
-field is `*`, that field is no usable salt, so `sshd`
+an account with no password hash, whose `/etc/shadow` password
+field is `*` (the usual state of a key-only account; locked
+accounts, whose field is `!`, were not affected), that field is no
+usable salt, so `sshd`
 hashed the submitted password with the salt of another account's
 hash (`pick_salt()` in `openbsd-compat/xcrypt.c`). With a SHA-512
 salt, musl's `crypt()` rejects a key longer than 256 bytes and

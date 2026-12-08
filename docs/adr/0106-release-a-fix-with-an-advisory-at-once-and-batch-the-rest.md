@@ -24,7 +24,7 @@
 RFC-0023 left one question open: whether stage 1's fixes ship as
 `0.4.x` patch releases or wait for one release, decided by the
 maintainer per finding. Stage 1 shipped them in three releases,
-published between 2026-12-05 and 2026-12-07:
+published on 2026-12-05 and 2026-12-07:
 
 - `0.4.2` (2026-12-05): the fixes with an advisory, five of them, and
   the others confirmed by then;
