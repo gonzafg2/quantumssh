@@ -124,7 +124,7 @@ applications all year.
 
 FUTO gives one-time microgrants of 1,000 to 5,000 US dollars to "small
 or early-stage projects", and takes applications by email
-(<https://futo.org/grants/>). Not chosen now: it is a fifth of the
+(<https://futo.org/grants/>). Not chosen now: it is at most half the
 amount, and it ties no security work to the money. It can be a later
 ADR.
 
@@ -140,4 +140,5 @@ project is far from that.
 - Decision source: the search for funders of 2026-12-07; the program's
   page and GitHub's list of Sponsors regions, as cited above.
 - Related ADRs: ADR-0085, ADR-0104, ADR-0106.
-- Related RFCs: RFC-0023, RFC-0025, RFC-0026.
+- Related RFCs: RFC-0023, RFC-0025; RFC-0026 is in its comment period
+  ([#406](https://github.com/gonzafg2/quantumssh/pull/406)).
