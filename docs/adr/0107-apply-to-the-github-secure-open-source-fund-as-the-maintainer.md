@@ -60,8 +60,9 @@ the audit, and the audit applications stay as they are.
 - **The Sponsors profile** is set up if the project is selected,
   before the first payment. The application says that none exists
   today.
-- **Tax.** Before the first payment, an accountant confirms how the
-  money is taxed, as ADR-0085 §2 requires.
+- **Tax.** Before the maintainer signs or accepts the program's terms,
+  an accountant confirms how the money is taxed, as ADR-0085 §2
+  requires.
 
 ### 2. What the application states
 
