@@ -6,6 +6,21 @@
 - **Roadmap issue:** [`#109`](https://github.com/gonzafg2/quantumssh/issues/109) (Phase 2, the current roadmap phase); deferred from [RFC-0007](0007-cryptographic-primitive-migration-procedure.md) §Future possibilities, research recorded in [`#42`](https://github.com/gonzafg2/quantumssh/issues/42)
 - **Amends:** MANIFIESTO commitment #3 ("Cero legacy").
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-08** ([PR #413](https://github.com/gonzafg2/quantumssh/pull/413)): the
+>   Motivation, the Guide-level explanation and the Rationale treated
+>   Ed25519 as deprecated in 2030–2035. That was wrong at acceptance.
+>   The only version of NIST IR 8547 then was the initial public draft
+>   of November 2024 (<https://doi.org/10.6028/NIST.IR.8547.ipd>). Its
+>   Table 2 gives EdDSA "Disallowed after 2035" and no deprecation
+>   date. The three passages now state the case as a condition: a
+>   deprecation of Ed25519 ahead of its disallow date. The final report
+>   (October 2026, <https://doi.org/10.6028/NIST.IR.8547>) meets that
+>   condition: it gives EdDSA "Deprecated after 2030". The decision
+>   does not change, and neither does the passage it adds to MANIFIESTO
+>   commitment #3.
+
 ## Summary
 
 This RFC makes **one shape-determining decision**: it refines MANIFIESTO
@@ -41,7 +56,8 @@ is the highest RFC lane and deserves its own decision. This is that decision.
 **What breaks without it.** RFC-0006 (Accepted, immutable) keeps `ssh-ed25519`
 through the 2030–2035 window, and RFC-0007's live-only class waits until the NIST
 IR 8547 *disallow* date. Under a literal "deprecated = legacy = forbidden"
-reading, Ed25519 would be simultaneously forbidden and permitted in 2030–2035 —
+reading, a deprecation of Ed25519 ahead of that date (NIST IR 8547's initial
+public draft sets none) would leave it simultaneously forbidden and permitted —
 the manifesto would contradict two immutable documents. The deprecation/disallow
 distinction is not pedantry; it is what keeps the commitment coherent with the
 rest of the corpus.
@@ -55,9 +71,9 @@ definition of legacy. On top of the floor:
 - An algorithm becomes **legacy** — must be gone, never compiled in — once NIST
   or IETF **disallows** it. **Deprecation** is the earlier signal that *starts*
   the migration clock (per RFC-0007's procedure); it does not by itself make the
-  algorithm legacy. So a deprecated-but-not-yet-disallowed primitive (Ed25519 in
-  the 2030–2035 window) is legitimately still in use while its managed migration
-  runs.
+  algorithm legacy. So a deprecated-but-not-yet-disallowed primitive (Ed25519,
+  if it is deprecated ahead of its disallow date) is legitimately still in use
+  while its managed migration runs.
 - A classical algorithm participating in a **hybrid** is not made legacy by that
   participation — e.g. X25519 inside the `mlkem768x25519-sha256` KEX. Zero-legacy
   forbids classical-*only* where a hybrid is the established mechanism; it does
@@ -135,9 +151,10 @@ migration clock and nothing more. This RFC makes no code change and amends only
   Chosen: keeps "zero legacy" true over 30 years, resolves the paradox at its
   source (the commitment text), and is coherent with RFC-0006/0007.
 - **Leave #3 as a fixed list.** Rejected: it goes stale the first time NIST
-  disallows something not listed, and under a literal reading it already
-  contradicts RFC-0006 (Ed25519 in 2030–2035). A commitment that contradicts an
-  immutable RFC is worse than one that is merely incomplete.
+  disallows something not listed, and under a literal reading it contradicts
+  RFC-0006 from the day Ed25519 is deprecated ahead of its disallow date. A
+  commitment that contradicts an immutable RFC is worse than one that is merely
+  incomplete.
 - **Leave the definition only in RFC-0007 (descriptive), never in the
   manifesto.** Rejected: the *commitment* is what readers and contributors treat
   as authoritative for "what does zero-legacy mean"; a definition that lives only

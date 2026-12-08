@@ -6,6 +6,25 @@
 - **Roadmap issue:** [`#9`](https://github.com/gonzafg2/quantumssh/issues/9) (Phase 1 / Hito 1)
 - **Implementation PR:** TBD (lands with the Phase 1 `kex` module)
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-08** ([PR #413](https://github.com/gonzafg2/quantumssh/pull/413)): the
+>   Rationale called a classical-only key exchange "X25519 / the SSH
+>   status quo". That was wrong at acceptance. OpenSSH "has offered
+>   post-quantum key agreement (KexAlgorithms) by default since release
+>   9.0 (April 2022)", a hybrid with X25519, and
+>   `mlkem768x25519-sha256` "was made the new default scheme in OpenSSH
+>   10.0 (April 2025)" ([OpenSSH](https://www.openssh.org/pq.html);
+>   release notes of [9.0](https://www.openssh.org/txt/release-9.0) and
+>   [10.0](https://www.openssh.org/txt/release-10.0)). This RFC's own
+>   Prior art gives the second fact. X25519 alone is what the 9.0 notes
+>   call "the previous default". It is still the first classical method
+>   in OpenSSH's default list
+>   ([`ssh_config(5)`](https://man.openbsd.org/ssh_config.5#KexAlgorithms)),
+>   so a connection falls back to it when the other end offers no
+>   hybrid. The Rationale now says that. The decision does not change:
+>   a classical-only key exchange is rejected for the same reason.
+
 ## Summary
 
 QuantumSSH offers exactly one key exchange — `mlkem768x25519-sha256`, a
@@ -145,9 +164,10 @@ signatures.
   design or implementation flaw in ML-KEM would be total, with no classical
   floor beneath it. The hybrid's entire point is to not take that bet while
   HNDL forces us off classical-only.
-- **Classical-only KEX (X25519 / the SSH status quo).** Rejected outright: it
-  is fully exposed to HNDL, which is the project's reason to exist. This is the
-  non-goal the README states.
+- **Classical-only KEX (X25519).** OpenSSH's default before 9.0, and still
+  what its default list falls back to when the other end offers no hybrid.
+  Rejected outright: it is fully exposed to HNDL, which is the project's
+  reason to exist. This is the non-goal the README states.
 - **Hybrid, but opt-in (offer a classical KEX too).** Rejected: it violates
   MANIFIESTO #2 and reintroduces a downgrade path — the very Terrapin-class bug
   the type-state transport and strict-kex exist to eliminate. "Post-quantum by

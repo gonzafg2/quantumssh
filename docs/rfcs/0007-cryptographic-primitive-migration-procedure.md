@@ -6,6 +6,24 @@
 - **Roadmap issue:** [`#42`](https://github.com/gonzafg2/quantumssh/issues/42)
 - **Implementation PR:** N/A — this RFC defines a *procedure*; it changes no code.
 
+> **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
+>
+> - **2026-12-08** ([PR #413](https://github.com/gonzafg2/quantumssh/pull/413)): step 3
+>   of the Guide-level explanation and §3 said NIST IR 8547 deprecates
+>   elliptic curves around 2030, and presented `ssh-ed25519` in
+>   2030–2035 as deprecated but not disallowed. That was wrong at
+>   acceptance. The only version then was the initial public draft of
+>   November 2024 (<https://doi.org/10.6028/NIST.IR.8547.ipd>). Its
+>   Tables 2 and 4 give "Deprecated after 2030" only at 112 bits of
+>   security strength. EdDSA, and elliptic-curve signatures and key
+>   establishment at 128 bits or more, have only "Disallowed after
+>   2035". Both passages now say so. The final report (October 2026,
+>   <https://doi.org/10.6028/NIST.IR.8547>) gives all of them
+>   "Deprecated after 2030" too, so under it `ssh-ed25519` in
+>   2030–2035 is deprecated but not disallowed, as the RFC first said.
+>   The decision does not change: the legacy line is the disallow
+>   date, and so is the backstop of the live-only class.
+
 ## Summary
 
 QuantumSSH has taken a primitive-migration decision twice — the key exchange
@@ -80,10 +98,12 @@ editing it.
 **Step 3 — the definition of "legacy" is not yours to set.** A primitive is
 "legacy" when NIST/IETF **disallows** it, not when it is merely *deprecated* and
 not when the project feels like it. The distinction is load-bearing:
-**deprecation** (~2030 for elliptic curves, per NIST IR 8547) is the trigger that
+**deprecation** (~2030 for elliptic curves at 112 bits of security strength,
+per NIST IR 8547's initial public draft) is the trigger that
 *begins* a gated migration; **disallowance** (~2035) is the line past which a
 primitive is legacy. A deprecated-but-not-disallowed primitive legitimately stays
-compiled in under the decision tree above (and RFC-0006 keeps `ssh-ed25519` for
+compiled in under the decision tree above (and RFC-0006 keeps `ssh-ed25519`,
+which that draft does not deprecate, for
 exactly this window). MANIFIESTO #3's blocklist is the *floor* (those are already
 disallowed); the frontier moves forward on the standards bodies' schedule, and
 §8.10's migrate-before-deadlines commitment tracks it.
@@ -154,10 +174,12 @@ triggered). The procedure uses this frontier:
 
 - A primitive is **legacy** once it is past its NIST/IETF **disallow** date, or
   it is on the project's standing blocklist. **Deprecation** (~2030 for elliptic
-  curves per NIST IR 8547) is the *trigger* that begins a gated migration, not
-  the legacy line itself — so a deprecated-but-not-disallowed primitive (e.g.
-  `ssh-ed25519` in 2030–2035 under RFC-0006) is not yet legacy and legitimately
-  stays compiled in.
+  curves at 112 bits of security strength per NIST IR 8547's initial public
+  draft) is the *trigger* that begins a gated migration, not
+  the legacy line itself — so a deprecated-but-not-disallowed primitive is not
+  yet legacy and legitimately stays compiled in. `ssh-ed25519` in 2030–2035
+  under RFC-0006 is not legacy either: that draft gives EdDSA only the
+  disallow date.
 - The classical half of an accepted **hybrid** (X25519 in the KEX, Ed25519 in
   the composite signature) is **not** legacy while the hybrid is the mechanism —
   zero-legacy forbids classical-*only*, not classical-*plus*-PQ.
