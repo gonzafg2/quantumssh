@@ -123,6 +123,18 @@ cargo build --release
 sudo install -m 0755 target/release/quantumssh /usr/local/bin/quantumssh
 ```
 
+### Staying up to date
+
+While the project is in alpha, only the latest release gets fixes
+([`SECURITY.md`](../SECURITY.md), "Scope"). Every fix ships in a
+release, and the notes of a release that fixes a vulnerability point
+to its advisory. To hear of one, watch the repository's releases on
+GitHub (**Watch** → **Custom** → **Releases**), or follow
+`https://github.com/gonzafg2/quantumssh/releases.atom`. Install each
+new release with the steps above, verification included, then restart
+the service (step 8). The server does not update itself. A Homebrew
+install takes `brew upgrade quantumssh` (§12).
+
 ## 2. Create the service account
 
 ```sh

@@ -77,6 +77,7 @@ A useful report typically includes:
 - A clear description of the vulnerability and its impact.
 - Affected versions, commits, or configurations.
 - Steps to reproduce, ideally with a minimal proof of concept.
+- The root cause, if you know it.
 - Any suggested mitigation or fix, if you have one.
 - Whether you intend to publish independently, and your preferred
   attribution (real name, handle, or anonymous).
@@ -141,13 +142,16 @@ unaffected, the recipe becomes:
 
 We commit publicly to the following response targets:
 
-| Milestone                                          | Target                  |
-|----------------------------------------------------|-------------------------|
-| Acknowledgement of receipt                         | Within 72 business hours |
+| Milestone                                          | Target                   |
+|----------------------------------------------------|--------------------------|
+| Acknowledgement of receipt                         | Within 3 business days   |
 | Initial assessment and severity triage             | Within 7 days            |
 | First patch, mitigation, or substantive update     | Within 14 days           |
 | Coordinated disclosure (default embargo period)    | 90 days                  |
 | Maximum embargo extension for complex coordination | Up to 120 days           |
+
+Business days are Monday to Friday in Chile's time zone
+(`America/Santiago`), where the maintainer works.
 
 If a report falls outside our scope, we will say so explicitly and
 quickly, rather than leaving you waiting.
@@ -164,7 +168,10 @@ report, from the acknowledgement to the published advisory:
    added if they have a GitHub account and want to be.
 2. **Triage.** The maintainer reproduces the issue, decides whether it
    is in scope, and records in the draft the affected versions and the
-   severity. You hear the outcome within the targets above. A report
+   severity, on the project's scale in
+   [`docs/audits/scope.md`](docs/audits/scope.md#the-severity-scale)
+   ([ADR-0084](docs/adr/0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md) §3).
+   You hear the outcome within the targets above. A report
    out of scope is closed, and you are told why.
 3. **Fix.** The fix is prepared without disclosing the issue. Before
    the release, you are offered the chance to check that it fixes what
@@ -176,15 +183,38 @@ report, from the acknowledgement to the published advisory:
    and credits you as you asked. The notes of the release that fixes
    the issue point to it.
 
-An incident in the project's own infrastructure, such as an exposed
-release key, a compromised maintainer account or signing key, or a
-tampered workflow or gate image, is handled as a report against every
-release it can affect. The maintainer revokes what was exposed and
-publishes an advisory that names the affected releases and how to check
-a download. A revoked release key follows the pin set and the recipe
-in [Verifying a release](#verifying-a-release).
+An incident in the project's own infrastructure is handled as a report
+against every release it can affect. The maintainer confirms it, finds
+when the exposure began and its root cause, and states both in the
+advisory, which tells users which releases are affected and how to
+check a download. By kind:
+
+- **An exposed release key, or a compromised maintainer account or
+  signing key.** The maintainer revokes what was exposed. A revoked
+  release key follows the pin set and the recipe in
+  [Verifying a release](#verifying-a-release).
+- **A tampered workflow or gate image.** The maintainer restores it
+  from a known-good commit or digest, and the advisory names every
+  release it built.
+- **A compromised crate that `Cargo.lock` pins.** The maintainer moves
+  to a version without the compromise, or drops the crate, and tells
+  its upstream maintainers. The advisory names every release that
+  shipped it. A rebuild does not detect this case, because it
+  reproduces the same lockfile
+  ([threat model](docs/threat-model.md) §5.5.2.a).
+- **Software passed off as QuantumSSH.** The maintainer publishes a
+  notice that names this repository's releases and the Homebrew tap
+  `gonzafg2/homebrew-quantumssh` as the only channels, with the steps
+  in [Verifying a release](#verifying-a-release), and reports the copy
+  to whoever hosts it.
+- **An embargoed report exposed before its advisory.** The maintainer
+  tells the reporter at once and agrees with them on publishing early.
 
 ## Coordinated disclosure
+
+Until the advisory is published, please do not share the report or its
+details with anyone else. If you need to, for example to coordinate
+with another affected project, tell us first.
 
 The default embargo period is **90 days** from the date of
 acknowledgement. The embargo may be extended to up to **120 days** when
@@ -209,6 +239,18 @@ In scope:
   session management code authored in this repository.
 - Configuration parsing, command-line handling, and any exposed control
   surfaces shipped with the server.
+- The release artifacts and what builds and checks them: the release
+  workflow, the gate image, the pin set `keys/release-keys.txt`, the
+  verification scripts, and the Homebrew tap
+  `gonzafg2/homebrew-quantumssh`.
+- The project's domain and its DNS records, including
+  `_release-key.quantumssh.org`.
+
+This is the scope of reports. The independent audit has its own,
+narrower scope ([`docs/audits/scope.md`](docs/audits/scope.md)).
+
+While the project is in alpha, only the latest release is supported: a
+fix ships in a new release, and earlier releases get no patches.
 
 Out of scope (please report to the upstream project instead):
 

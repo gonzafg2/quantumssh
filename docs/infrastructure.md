@@ -12,9 +12,9 @@ outside. Where this document says *what* is set, that one says *how to
 check that what is described here is what is actually deployed*, and
 the ADRs say *why*.
 
-During Phase 0 the project has no running service: there is no SSH
-server to deploy, no API to monitor, no database to back up. The
-infrastructure described below supports the project's identity, the
+The project runs no service of its own: each operator deploys the
+SSH server, and there is no API to monitor and no database to back
+up. The infrastructure described below supports the project's identity, the
 integrity of its source, the inbound channels for collaboration and
 security reports, and the trust artefacts (signed commits, published
 PGP key) that the manifesto's "open source, really" commitment depends
@@ -234,9 +234,10 @@ Two aliases accept mail under the project domain:
 
 Both are configured through Cloudflare Email Routing and forwarded to
 the project lead's verified destination address. The project does not
-operate its own mail server. There is no shared inbox, no ticketing
-system, and no out-of-hours coverage beyond the maintainer's
-availability.
+operate its own mail server. There is no shared inbox and no
+out-of-hours coverage beyond the maintainer's availability. Each
+security report is recorded as a draft GitHub security advisory
+([`SECURITY.md`](../SECURITY.md), "How we handle a report").
 
 ### Authentication posture
 
@@ -388,6 +389,42 @@ the cron and the PR action were gated by lightweight predicates while
 the workspace was still empty; the predicates remain in the workflows
 and are inert now that it has members (see
 [CI guard implementation note](#ci-guard-implementation-note)).
+
+### What the maintainer follows
+
+The automation above covers the crates in `Cargo.lock` and the pinned
+toolchain. Beyond it, the maintainer follows:
+
+- Rust's security announcements;
+- OpenSSH's release announcements, since the conformance suite runs a
+  stock OpenSSH client
+  ([ADR-0062](./adr/0062-conformance-suite-driven-by-the-stock-openssh-client.md));
+- the GitHub releases and advisories of the repositories of `ml-kem`,
+  `ml-dsa` and the dalek crates.
+
+This list records what is followed today. It sets no cadence.
+
+### Access and credentials
+
+The project has one maintainer, who holds every account and key below.
+
+| Account, key or secret | What it can do | Decided in |
+|---|---|---|
+| The maintainer's GitHub account | Administers the repository: settings, branch protection, rulesets and security advisories. Its admin role is the only one that may create `v*` tags | [ADR-0008](./adr/0008-branch-protection-zero-required-reviews.md), [ADR-0053](./adr/0053-release-workflow.md) §4 |
+| Commit-signing SSH key (Ed25519) | Signs every commit, and authenticates to GitHub | [ADR-0006](./adr/0006-commit-signing-ssh-not-gpg.md) |
+| Project PGP key | Decrypts reports sent to `security@`; its primary signs release tags and each `SHA256SUMS` | [ADR-0005](./adr/0005-pgp-key-two-year-expiry.md), [ADR-0057](./adr/0057-release-signing-with-the-project-pgp-key.md) |
+| Cloudflare account | The DNS zone, `_release-key` included, TLS, the Redirect Rule and Email Routing | [ADR-0001](./adr/0001-dns-host-cloudflare.md), [ADR-0057](./adr/0057-release-signing-with-the-project-pgp-key.md) |
+| Namecheap account | The `.org` registration and the DS record | [ADR-0002](./adr/0002-registrar-namecheap.md) |
+| Each workflow's `GITHUB_TOKEN` | What its job declares. Only `gate-image.yml`'s `publish` job, on `main`, can write packages | [ADR-0059](./adr/0059-gate-image-published-to-ghcr.md) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Runs the Claude reviewer (`claude-code-review.yml`, `claude.yml`) | [ADR-0033](./adr/0033-proof-of-review-for-every-automated-reviewer.md) |
+| `OPENCODE_GO_API_KEY`, `DEEPSEEK_API_KEY` | Run the opencode reviewer | [ADR-0032](./adr/0032-opencode-reviewer-provider-model-variable-and-proof-of-review.md), [ADR-0049](./adr/0049-opencode-reviewer-on-a-pinned-opencode-2-cli.md) |
+| The Codex cloud GitHub App | Reviews pull requests. It holds repository write permission, which the project does not use | [ADR-0037](./adr/0037-codex-reviews-via-chatgpt-github-app.md) |
+| GitGuardian | Scans every pull request for secrets, at the account level | [Security features](#security-features) |
+| Zenodo's GitHub integration | Archives each published release and mints its DOI | [RFC-0017](./rfcs/0017-alpha-distribution.md) |
+| The Homebrew tap `gonzafg2/homebrew-quantumssh` | Holds no secret; the maintainer bumps it by hand | [ADR-0056](./adr/0056-homebrew-tap.md) |
+
+The yearly security posture review in the
+[calendar](#calendar-of-time-bound-actions) goes through this table.
 
 ## Build and CI scaffolding
 
