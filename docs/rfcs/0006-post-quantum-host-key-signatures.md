@@ -29,6 +29,18 @@
 >     left as written, to be read with this note: in the draft those
 >     years held no deprecation of Ed25519, only its disallow date at
 >     their end.
+> - **2026-12-08** ([PR #415](https://github.com/gonzafg2/quantumssh/pull/415)): the
+>   Summary and the Reference-level explanation disagreed, a logical
+>   error at acceptance. The decision does not change: the
+>   Reference-level text states it, and that text is not edited here.
+>   - The Summary said the RFC commits to completing the migration
+>     "before the NIST IR 8547 deprecation window (2030–2035)". The
+>     deprecation backstop commits to completing it "**before** that
+>     window closes", and names what it guards against: remaining
+>     classical "past a NIST disallow date". The Summary now says
+>     "before the NIST IR 8547 deprecation window (2030–2035) closes".
+>   - The words "NIST IR 8547 deprecation window (2030–2035)" stay as
+>     written, to be read with the note of PR #413 above.
 
 ## Summary
 
@@ -48,7 +60,7 @@ signature ([draft-miller-sshm](https://datatracker.ietf.org/doc/html/draft-mille
 **hybrid-only, never pure ML-DSA**; defines the two adoption gates that
 must *both* fire before a line of implementation is written; and commits
 to completing the migration before the NIST IR 8547 deprecation window
-(2030–2035). It resolves [#40](https://github.com/gonzafg2/quantumssh/issues/40)
+(2030–2035) closes. It resolves [#40](https://github.com/gonzafg2/quantumssh/issues/40)
 by removing the ambiguity of *whether, how, and when* — not by adding
 ML-DSA today.
 

@@ -2168,7 +2168,7 @@ for its closure.
   Security Algorithm Suite 2.0* (U/OO/194427-22), reissued 30 May
   2025. Original advisory 7 September 2022.
   <https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF>
-- NSA CNSA 2.0 FAQ (U/OO/194427-22), Ver. 2.1, December 2024.
+- NSA CNSA 2.0 FAQ (U/OO/6072712-26), Ver. 2.2, October 2026.
   <https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF>
 - CISA, NSA, NIST joint Cybersecurity Information Sheet,
   *Quantum-Readiness: Migration to Post-Quantum Cryptography*,
