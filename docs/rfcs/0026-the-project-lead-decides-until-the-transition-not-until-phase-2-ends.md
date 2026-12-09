@@ -188,11 +188,11 @@ an RFC.
 
 It would remove the stale parenthetical too. Not chosen by default: it
 turns a 14-day RFC into a 60-day one, pinned as an issue and announced
-on the main channels, to change words that bind nothing. The project
-lead can still choose it during this RFC's comment period. The
-parenthetical would then become "(until the transition to a maintainer
-team, this means the project lead)", and this RFC would stay open for
-the 60 days.
+on the main channels, to change words that bind nothing. The
+parenthetical would have become "(until the transition to a maintainer
+team, this means the project lead)", and this RFC would have stayed
+open for the 60 days. The project lead did not choose it at
+acceptance.
 
 ## Prior art
 
