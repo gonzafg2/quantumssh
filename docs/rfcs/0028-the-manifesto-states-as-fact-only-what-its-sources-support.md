@@ -1,6 +1,6 @@
 # RFC 0028: The manifesto states as fact only what its sources support — MANIFIESTO amendment, no commitment changed
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-09). The project lead shortened the 14-day comment period on [#414](https://github.com/gonzafg2/quantumssh/pull/414), with the reason stated there (`docs/rfcs/README.md`, step 5).
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-08
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
@@ -554,24 +554,20 @@ are among the three the manifesto names". Checked again:
 
 ### 8. Restatements this pull request does not change
 
-- **`README.md`, "Related work".** Three sentences:
-  - Of `qssh`: "As of this writing, it is distributed under a
-    *source-available collaboration license* requiring email request
-    and potential NDA for source access." §4.2 shows it is out of
-    date.
-  - Of "Microsoft `Quantum-Safe-OpenSSH`": "distributed as Azure VM
-    images", in the present tense. §4.1 shows its repository no longer
-    answers.
-  - Of Open Quantum Safe's `openssh` fork: "based on older OpenSSH".
-    §7 shows it is based on 10.4.
+- **`README.md`, "Related work".** Three sentences were out of date
+  when this RFC was drafted:
+  - of `qssh`, the *source-available collaboration license* (§4.2);
+  - of "Microsoft `Quantum-Safe-OpenSSH`", "distributed as Azure VM
+    images", in the present tense (§4.1);
+  - of Open Quantum Safe's `openssh` fork, "based on older OpenSSH"
+    (§7).
 
-  The README is not the founding text: a documentation pull request
-  can correct them at once, as #410 and #412 did, without waiting for
-  this RFC's comment period.
-- **`docs/threat-model.md` §9** cites the CNSA 2.0 FAQ as "Ver. 2.1,
-  December 2024". The copy read for §3.1, from the same URL, is Ver.
-  2.2 of October 2026. That is a reference to update in a
-  documentation pull request too.
+  The README is not the founding text, so a documentation pull
+  request corrected them during this RFC's comment period:
+  [#415](https://github.com/gonzafg2/quantumssh/pull/415).
+- **`docs/threat-model.md` §9** cited the CNSA 2.0 FAQ as "Ver. 2.1,
+  December 2024". #415 updated it to Ver. 2.2 of October 2026, the
+  copy read for §3.1.
 - **RFC-0023** quotes the manifesto's three programs in its
   Motivation. It was right when accepted and stays as written
   (ADR-0052).
