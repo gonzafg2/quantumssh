@@ -4,7 +4,7 @@
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-08
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
-- **Amends:** `MANIFIESTO.es.md`, in five paragraphs, statements of fact only. No commitment, no opinion, no heading and no part of the signature changes.
+- **Amends:** `MANIFIESTO.es.md`, in five paragraphs: statements of fact, and one statement of plan that names two programs this project cannot apply to (§5.1). No commitment, no opinion, no heading and no part of the signature changes.
 - **Implementation PR:** this RFC's own pull request. It amends `MANIFIESTO.es.md` the way RFC-0009 did in [#96](https://github.com/gonzafg2/quantumssh/pull/96) and RFC-0011 in [#167](https://github.com/gonzafg2/quantumssh/pull/167).
 
 ## Summary
@@ -27,7 +27,8 @@ The ten are in five paragraphs:
 4. **"La ventana de oportunidad."** Microsoft's fork, and `qssh`'s
    license.
 5. **"Necesidad de auditoría profesional."** The funding programs the
-   project will apply to.
+   project will apply to: two of the three it names take no
+   application from it.
 
 The five commitments, the voice, the structure and every judgment stay
 as written. §6 lists the judgments, and §7 the statements of fact that
@@ -480,9 +481,11 @@ are among the three the manifesto names". Checked again:
   change of program does not make it false.
 - **This is the one change to a statement of plan.** The other nine
   describe the world. This one describes what the project will do, and
-  it is here because its premise is a fact about two programs. It can
-  be struck from this RFC without touching the other nine; the fifth
-  unresolved question asks.
+  it is here because its premise is a fact about two programs: the
+  sentence names them as programs the project will apply to, and they
+  take no application from it. It falls under the one decision: the
+  sentence is replaced by what its sources support. The project lead
+  kept it at acceptance (fifth unresolved question).
 
 ### 6. What does not change
 
@@ -664,6 +667,12 @@ withdrew.
   errata mechanism that Alternative 1 would borrow.
 
 ## Unresolved questions
+
+The project lead resolved them at acceptance (2026-12-09), on the pull
+request, with the answer each one proposes: questions 1 and 2 leave
+the manifesto's text as it is, the funding sentence changes as §5
+says, question 7 records what stays unverified, and the comment period
+was shortened on #414.
 
 1. **The `xz-utils` sentence.** "a través de una dependencia de
    compresión" reads as a dependency of OpenSSH. It was one of
