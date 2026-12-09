@@ -274,10 +274,13 @@ as the first one did. Nothing new is built for it.
     work that no release has shipped, the maintainer either ships it
     first, with its pass, or reverts it from `main` until after
     `0.5.0`. The ADR says which.
-  - If the audit covers only part of the scope, the release holds no
-    feature work outside the areas it covers. Feature work there is
-    reverted from `main` until after `0.5.0`, or `0.5.0` waits for an
-    audit that covers it. The ADR says which.
+  - If the audit covers only part of the scope, `0.5.0` holds no
+    feature work outside the areas it covers. The tag the audit names
+    may already hold such work, shipped in a `0.4.x`, and a tag does
+    not move (RFC-0017 §4). So that work is reverted on `main` before
+    `0.5.0` is tagged, the revert being one of the changes §4 lets
+    through, or `0.5.0` waits for an audit that covers it. The ADR
+    says which.
   - `scope.md` names the tag, with each area's files, line count and
     decisions at it, as ADR-0099 did for `v0.4.4`.
 - **What the auditor receives** is RFC-0023 §3's list, with every
@@ -312,6 +315,7 @@ as the first one did. Nothing new is built for it.
   - the fixes of the audit's findings (RFC-0023 §3, ADR-0106);
   - other fixes, under `SECURITY.md`;
   - dependency updates;
+  - the reverts of feature work that §3 calls for;
   - changes outside the six areas, as the Terms define them.
 - **Why.** The precheck of `release.yml` and the maintainer's own
   check tag only an ancestor of `main` (RFC-0017 §4). What `main`
