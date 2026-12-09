@@ -1,6 +1,6 @@
 # RFC 0027: Feature work merges before the independent audit, and the audit reviews the release current when it is funded
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-09). The project lead shortened the 14-day comment period on [#408](https://github.com/gonzafg2/quantumssh/pull/408), with the reason stated there (`docs/rfcs/README.md`, step 5).
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-08
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
@@ -226,6 +226,12 @@ as the first one did. Nothing new is built for it.
 - **The release waits for the triage.** The tag comes after every
   finding in the feature work that holds is fixed, and every residual
   is recorded in threat model §7.
+- **No feature work merges between the pass and the tag.** From the
+  commit a pass names until its release is tagged, only the fixes of
+  its triage and what §4 lets through merge to `main`. A tag is an
+  ancestor of `main` (RFC-0017 §4), so feature work merged in that
+  window would ship in the release unread. Feature work ready in that
+  window waits for the tag, and for the next pass.
 - **The report.** It opens with RFC-0023's statement, "This is not an
   independent audit", and has ADR-0084 §4's contents. It is published
   with its raw runs under `docs/audits/ai-review/`, when ADR-0084 §5
@@ -503,7 +509,8 @@ for the others. `MANIFIESTO.es.md` does not change.
   runs and 31 findings to answer
   ([`report-v0.4.0.md`](../audits/ai-review/report-v0.4.0.md)), and
   the plans have quotas: ADR-0083 §6 says the runs "may be spread over
-  several days". The release waits for it.
+  several days". The release waits for it, and so does any other
+  feature work ready to merge (§2).
 - **A fix with an advisory during a pass costs a revert** (§2). The
   feature work leaves `main` and merges again after the tag.
 - **The model that wrote the code may propose the verdicts again.**
@@ -591,8 +598,8 @@ amend the manifesto, as RFC-0023 said of it.
 The production candidate would get a later number. It follows the
 practice of §5: a feature raises the minor number. Not chosen, for
 §5's reason. ADR-0106 §3, which names `0.4.x` and `0.5.0`, would also
-be wrong. The project lead can still choose it on this RFC's pull
-request (Unresolved questions).
+be wrong. The project lead did not choose it at acceptance
+(Unresolved questions).
 
 ### Alternative 5: pre-release versions, such as `0.5.0-alpha.1`
 
@@ -639,6 +646,11 @@ funding decision that is not the project's to make.
 - **Semantic Versioning 2.0.0,** item 4, quoted in §5.
 
 ## Unresolved questions
+
+The project lead resolved the first question at acceptance
+(2026-12-09), on the pull request: releases before `0.5.0` are
+`0.4.x`, as §5 proposes. The others stay open for the ADRs and events
+they name.
 
 1. **The numbers before `0.5.0`.** §5 proposes `0.4.x`. Alternative 4
    is the other answer, and the project lead decides on the pull
