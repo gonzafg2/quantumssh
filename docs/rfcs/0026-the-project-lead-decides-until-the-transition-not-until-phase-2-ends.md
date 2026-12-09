@@ -1,6 +1,6 @@
 # RFC 0026: The project lead decides until the transition to a maintainer team, not until Phase 2 ends
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-09). The project lead shortened the 14-day comment period on [#406](https://github.com/gonzafg2/quantumssh/pull/406), with the reason stated there (`docs/rfcs/README.md`, step 5).
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-07
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
@@ -14,7 +14,9 @@ team thereafter". Phase 2 ended with `0.1.0` on 2026-11-03. No
 maintainer team exists, because the transition's first condition, three
 regular contributors besides the project lead, has never held. Read
 literally, the document names no one to make a project-shaping
-decision in Phase 3.
+decision in Phase 3. This RFC is one, a governance change, so its pull
+request records the explicit affirmation of the project lead, the only
+maintainer.
 
 This RFC makes the transition the only thing that ends the
 project-lead model. Until the transition, in any phase, the project
