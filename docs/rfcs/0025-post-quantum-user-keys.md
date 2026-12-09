@@ -1,6 +1,6 @@
 # RFC 0025: Post-quantum user keys — `ssh-mldsa44-ed25519` for user authentication
 
-- **Status:** Accepted (2026-12-06). Its sequencing against the audit, the sentence of its Summary on when the window opens and the recommendation that closes §5, is superseded by [RFC-0027](0027-feature-work-merges-before-the-independent-audit.md) §1.
+- **Status:** Accepted (2026-12-06). Its sequencing against the audit, the sentence of its Summary on when the window opens and the recommendation that closes §5, is superseded by [RFC-0027](0027-feature-work-merges-before-the-independent-audit.md) §1 and §3.
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-05
 - **Roadmap issue:** [#380](https://github.com/gonzafg2/quantumssh/issues/380), which tracks this decision. Phase 3 ([#248](https://github.com/gonzafg2/quantumssh/issues/248)) has no item for it; §5 proposes where it goes.

@@ -256,10 +256,11 @@ as the first one did. Nothing new is built for it.
 
 ### 3. The audit reviews the release current when it is funded
 
-- **Until a program accepts an application,** ADR-0099 stands,
-  except the two bullets of its Decision that §7 names, and `scope.md`
-  names `v0.4.4` for stage 2. What changes is how that tag
-  is read: it is where the audit's commit stands today, and it moves.
+- **Until a program accepts an application,** ADR-0099 stands, and
+  `scope.md` names `v0.4.4` for stage 2. The ADR of §8, item 1,
+  supersedes the two bullets of its Decision that §7 names. What
+  changes is how that tag is read: it is where the audit's commit
+  stands today, and it moves.
 - **When a program accepts,** and before the auditor starts, a new ADR
   supersedes ADR-0099 and names the commit.
   - It is a release tag, as RFC-0023 §3 and ADR-0099 require: the
@@ -330,8 +331,9 @@ feature work.
 - **What RFC-0017 says.** Its one standing rule about numbers is in
   §4: "A failed release consumes its version", and the fix "ships as
   the next patch version". That rule is unchanged. Its Unresolved
-  questions number one release: "that release adds a feature and is `0.2.0`. A release that
-  only adds artifacts would be `0.1.1`." The CHANGELOG shows the same
+  questions name one release: "that release adds a feature and is
+  `0.2.0`. A release that only adds artifacts would be `0.1.1`." The
+  CHANGELOG shows the same
   practice since: `0.2.0`, `0.3.0` and `0.4.0` each have an "Added"
   section, and `0.4.2`, `0.4.3` and `0.4.4` have none.
 - **What this RFC does to it.** It departs from that practice: a
@@ -438,9 +440,9 @@ acceptance"). At this RFC's acceptance its Status line points here.
 
 - **ADR-0104 §1,** "The implementation merges after `v0.5.0`", whole.
   Its §2, §3 and §4 stand. ADR-0104 is Proposed.
-- **ADR-0099,** when a program accepts an application (§3). Until
-  then it stands, except two bullets of its Decision, which the ADR of
-  §8, item 1, supersedes at acceptance:
+- **ADR-0099,** when a program accepts an application (§3). Two
+  bullets of its Decision go first, superseded by the ADR of §8, item
+  1, and they bind until that ADR is accepted:
   - "The applications name `v0.4.4`", which §3 changes for an
     application sent after this RFC;
   - "if a program asks for a newer commit, an ADR that supersedes this
