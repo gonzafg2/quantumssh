@@ -100,9 +100,9 @@ with no substantive unresolved objection from a maintainer, the RFC is
 accepted. *Substantive* means the objection identifies a concrete
 problem; "I don't like it" is not, on its own, substantive.
 
-If consensus cannot be reached, the project lead (during Phases 0–2) or
-a majority of the maintainer team (after the transition described in
-`GOVERNANCE.md`) makes the call, with the reasoning written into the PR.
+If consensus cannot be reached, the project lead (until the transition
+to a maintainer team described in `GOVERNANCE.md`) or a majority of the
+maintainer team (after it) makes the call, with the reasoning written into the PR.
 
 ## After acceptance
 
