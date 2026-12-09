@@ -396,6 +396,11 @@ auditor's report names.
   later commit, and no funder has to ask for it. The first order stays
   the one to avoid, and §5 of this RFC keeps it out of `0.5.0`. Policy
   D stands.
+- **When §3 reverts feature work.** The second order holds for each
+  feature that a release ships before the audit's commit. Feature work
+  that the ADR of §3 reverts from `main` takes the third order: it
+  ships in the first release after `0.5.0`, and the audit does not
+  cover it.
 - **RFC-0025, Drawbacks, first bullet.** "It changes
   pre-authentication code that the audit does not cover, unless the
   audit is extended (§5)." Under §3 of this RFC the audit is extended.
