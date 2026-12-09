@@ -256,8 +256,9 @@ as the first one did. Nothing new is built for it.
 
 ### 3. The audit reviews the release current when it is funded
 
-- **Until a program accepts an application,** ADR-0099 stands, and
-  `scope.md` names `v0.4.4` for stage 2. What changes is how that tag
+- **Until a program accepts an application,** ADR-0099 stands,
+  except the two bullets of its Decision that §7 names, and `scope.md`
+  names `v0.4.4` for stage 2. What changes is how that tag
   is read: it is where the audit's commit stands today, and it moves.
 - **When a program accepts,** and before the auditor starts, a new ADR
   supersedes ADR-0099 and names the commit.
@@ -328,8 +329,8 @@ feature work.
 
 - **What RFC-0017 says.** Its one standing rule about numbers is in
   §4: "A failed release consumes its version", and the fix "ships as
-  the next patch version". That rule is unchanged. Its §8 numbers one
-  release: "that release adds a feature and is `0.2.0`. A release that
+  the next patch version". That rule is unchanged. Its Unresolved
+  questions number one release: "that release adds a feature and is `0.2.0`. A release that
   only adds artifacts would be `0.1.1`." The CHANGELOG shows the same
   practice since: `0.2.0`, `0.3.0` and `0.4.0` each have an "Added"
   section, and `0.4.2`, `0.4.3` and `0.4.4` have none.
@@ -433,7 +434,8 @@ acceptance"). At this RFC's acceptance its Status line points here.
 - **ADR-0104 §1,** "The implementation merges after `v0.5.0`", whole.
   Its §2, §3 and §4 stand. ADR-0104 is Proposed.
 - **ADR-0099,** when a program accepts an application (§3). Until
-  then it stands, except two bullets of its Decision:
+  then it stands, except two bullets of its Decision, which the ADR of
+  §8, item 1, supersedes at acceptance:
   - "The applications name `v0.4.4`", which §3 changes for an
     application sent after this RFC;
   - "if a program asks for a newer commit, an ADR that supersedes this
@@ -464,9 +466,10 @@ for the others. `MANIFIESTO.es.md` does not change.
 
 ### 8. What the implementing ADRs decide
 
-1. **At acceptance: the merge order.** An ADR supersedes ADR-0104 §1,
-   says how ADR-0100's and ADR-0107's sentences read after it, and
-   records the notice of §3.
+1. **At acceptance: the merge order.** An ADR supersedes ADR-0104 §1
+   and the two bullets of ADR-0099's Decision that §7 names, says how
+   ADR-0100's and ADR-0107's sentences read after it, and records the
+   notice of §3.
 2. **Before the first pass: how a pass runs.** An ADR extends ADR-0083
    and ADR-0084:
    - the layout of a pass's runs and report under
@@ -652,9 +655,9 @@ The project lead resolved the first question at acceptance
 `0.4.x`, as §5 proposes. The others stay open for the ADRs and events
 they name.
 
-1. **The numbers before `0.5.0`.** §5 proposes `0.4.x`. Alternative 4
-   is the other answer, and the project lead decides on the pull
-   request.
+1. **The numbers before `0.5.0`.** §5 proposes `0.4.x`, and
+   Alternative 4 is the other answer. The project lead chose `0.4.x`
+   on the pull request.
 2. **A program that would audit only `v0.4.4`, or only part of the
    scope.** The ADR of §3 decides whether to accept. §5 holds either
    way: `0.5.0` has no feature work that the auditor did not read. So

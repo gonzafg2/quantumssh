@@ -1,6 +1,6 @@
 # RFC 0023: The Phase-3 security audit: an AI-assisted review first, then an independent audit
 
-- **Status:** Accepted (2026-12-03). The project lead shortened the 14-day comment period on [#336](https://github.com/gonzafg2/quantumssh/pull/336), with the reason stated there (`docs/rfcs/README.md`, step 5).
+- **Status:** Accepted (2026-12-03). The project lead shortened the 14-day comment period on [#336](https://github.com/gonzafg2/quantumssh/pull/336), with the reason stated there (`docs/rfcs/README.md`, step 5). Its §2 is extended by [RFC-0027](0027-feature-work-merges-before-the-independent-audit.md) §2: stage 1 has a pass before each release that ships feature work.
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-03
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
