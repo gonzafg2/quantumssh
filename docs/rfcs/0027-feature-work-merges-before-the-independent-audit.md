@@ -4,7 +4,7 @@
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-08
 - **Roadmap issue:** [#248](https://github.com/gonzafg2/quantumssh/issues/248) (Phase 3)
-- **Supersedes:** [RFC-0025](0025-post-quantum-user-keys.md)'s sequencing against the audit only: the sentence of its Summary on when the window opens, and the recommendation that closes its §5. The rest of RFC-0025 stands. [RFC-0023](0023-the-phase-3-security-audit.md) is extended in its §2 and superseded nowhere (§7).
+- **Supersedes:** [RFC-0025](0025-post-quantum-user-keys.md)'s sequencing against the audit only, in the four places §7 lists: the sentence of its Summary on when the window opens, the recommendation that closes its §5, the first bullet of its Drawbacks and its first unresolved question. The rest of RFC-0025 stands. [RFC-0023](0023-the-phase-3-security-audit.md) is extended in its §2 and superseded nowhere (§7).
 - **Implementation PR:** TBD. Nothing changes until this RFC is accepted. The implementing ADRs follow (§8).
 
 ## Summary
@@ -269,6 +269,10 @@ as the first one did. Nothing new is built for it.
     work that no release has shipped, the maintainer either ships it
     first, with its pass, or reverts it from `main` until after
     `0.5.0`. The ADR says which.
+  - If the audit covers only part of the scope, the release holds no
+    feature work outside the areas it covers. Feature work there is
+    reverted from `main` until after `0.5.0`, or `0.5.0` waits for an
+    audit that covers it. The ADR says which.
   - `scope.md` names the tag, with each area's files, line count and
     decisions at it, as ADR-0099 did for `v0.4.4`.
 - **What the auditor receives** is RFC-0023 §3's list, with every
@@ -405,9 +409,11 @@ auditor's report names.
   cover it.
 - **RFC-0025, Drawbacks, first bullet.** "It changes
   pre-authentication code that the audit does not cover, unless the
-  audit is extended (§5)." Under §3 of this RFC the audit is extended.
+  audit is extended (§5)." Under §3 of this RFC the audit is extended
+  to each feature that a release ships before the audit's commit.
   Until it runs, a pass of stage 1 has read that code, and no audit
-  has.
+  has. Code that §3 reverts is not audited, and does not ship before
+  `0.5.0`.
 - **RFC-0025, first unresolved question,** "Sequencing against the
   audit". ADR-0104 records how it was settled. §1 of this RFC settles
   it again.
@@ -667,7 +673,8 @@ they name.
    on the pull request.
 2. **A program that would audit only `v0.4.4`, or only part of the
    scope.** The ADR of §3 decides whether to accept. §5 holds either
-   way: `0.5.0` has no feature work that the auditor did not read. So
+   way, through §3's rule for a partial audit: `0.5.0` has no feature
+   work that the auditor did not read. So
    an audit of `v0.4.4` alone, after feature work has shipped, would
    not be enough for `0.5.0`.
 3. **Sovereign Tech Resilience answers during this RFC's comment
