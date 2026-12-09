@@ -158,7 +158,11 @@ scope document and every report of stage 1.
 - **Feature work:** a change to code in scope that adds or changes
   behaviour, decided by its own RFC or ADRs, and is not the fix of a
   defect. The fix of a finding, a dependency update, and a change
-  outside the scope (documents, tests, fuzz targets, CI) are not
+  outside the six areas are not feature work. Outside them are, among
+  others, `crates/*/tests/`, `fuzz/`, the CI reviewers' workflows and
+  the documents (`scope.md`, "Out of scope"). The release workflow, the
+  release scripts, the systemd units and the example configuration
+  are inside them (areas 5 and 6), and a change to their behaviour is
   feature work. The project lead, who authorizes each merge, decides a
   borderline case and says so in the pull request.
 - **A pass:** one run of stage 1 over one commit, as RFC-0023 §2
@@ -245,14 +249,15 @@ as the first one did. Nothing new is built for it.
 - **A release with fixes only does not wait for a pass.**
   `SECURITY.md`'s targets and
   [ADR-0106](../adr/0106-release-a-fix-with-an-advisory-at-once-and-batch-the-rest.md)
-  §1 govern it, as today. If a fix with an advisory must ship while
+  §1 govern it, as today. If a release with fixes only is cut while
   `main` holds feature work that no pass has read, the maintainer
   reverts that work from `main`, tags the fix, and merges the work
-  again, where it waits for its pass. A tag must be an ancestor of
-  `main` (RFC-0017 §4), so this is how the fix ships at once and the
-  release still ships no feature work that no pass has read. A fix
-  without an advisory waits for the next release (ADR-0106 §2), which
-  may be the feature release.
+  again, where it waits for its pass. That covers a fix with an
+  advisory (ADR-0106 §1) and an early release of other fixes (ADR-0106
+  §2). A tag must be an ancestor of `main` (RFC-0017 §4), so this is
+  how the release still ships no feature work that no pass has read.
+  Otherwise a fix without an advisory waits for the next release
+  (ADR-0106 §2), which may be the feature release.
 
 ### 3. The audit reviews the release current when it is funded
 
@@ -307,7 +312,7 @@ as the first one did. Nothing new is built for it.
   - the fixes of the audit's findings (RFC-0023 §3, ADR-0106);
   - other fixes, under `SECURITY.md`;
   - dependency updates;
-  - changes outside the scope: documents, tests, fuzz targets and CI.
+  - changes outside the six areas, as the Terms define them.
 - **Why.** The precheck of `release.yml` and the maintainer's own
   check tag only an ancestor of `main` (RFC-0017 §4). What `main`
   holds at the tag is in `0.5.0`.
