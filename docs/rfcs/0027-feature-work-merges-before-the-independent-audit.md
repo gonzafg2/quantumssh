@@ -224,8 +224,8 @@ as the first one did. Nothing new is built for it.
   [ADR-0089](../adr/0089-a-claude-model-proposes-the-stage-1-verdicts.md)
   §4 requires.
 - **The release waits for the triage.** The tag comes after every
-  finding that holds in the feature work is fixed, or recorded as a
-  residual in threat model §7.
+  finding in the feature work that holds is fixed, and every residual
+  is recorded in threat model §7.
 - **The report.** It opens with RFC-0023's statement, "This is not an
   independent audit", and has ADR-0084 §4's contents. It is published
   with its raw runs under `docs/audits/ai-review/`, when ADR-0084 §5
@@ -239,7 +239,14 @@ as the first one did. Nothing new is built for it.
 - **A release with fixes only does not wait for a pass.**
   `SECURITY.md`'s targets and
   [ADR-0106](../adr/0106-release-a-fix-with-an-advisory-at-once-and-batch-the-rest.md)
-  §1 govern it, as today.
+  §1 govern it, as today. If a fix with an advisory must ship while
+  `main` holds feature work that no pass has read, the maintainer
+  reverts that work from `main`, tags the fix, and merges the work
+  again, where it waits for its pass. A tag must be an ancestor of
+  `main` (RFC-0017 §4), so this is how the fix ships at once and the
+  release still ships no feature work that no pass has read. A fix
+  without an advisory waits for the next release (ADR-0106 §2), which
+  may be the feature release.
 
 ### 3. The audit reviews the release current when it is funded
 
@@ -497,6 +504,8 @@ for the others. `MANIFIESTO.es.md` does not change.
   ([`report-v0.4.0.md`](../audits/ai-review/report-v0.4.0.md)), and
   the plans have quotas: ADR-0083 §6 says the runs "may be spread over
   several days". The release waits for it.
+- **A fix with an advisory during a pass costs a revert** (§2). The
+  feature work leaves `main` and merges again after the tag.
 - **The model that wrote the code may propose the verdicts again.**
   ADR-0089's Consequences: the guards "narrow that bias; they do not
   remove it".
