@@ -458,9 +458,12 @@ acceptance"). At this RFC's acceptance its Status line points here.
     application sent after this RFC;
   - "if a program asks for a newer commit, an ADR that supersedes this
     one names it": under §3 the project names it.
-- **ADR-0083 and ADR-0084,** extended, not superseded: ADR-0083's "The
-  runs happen on the maintainer's machine, once per stage", and
-  ADR-0084 §1's one commit and §2's layout.
+- **ADR-0083 and ADR-0084,** for the passes after the first. ADR-0083's
+  "The runs happen on the maintainer's machine, once per stage" and
+  ADR-0084 §1's one commit are superseded: a pass runs before each
+  release that ships feature work, each on its own commit (§2). The
+  rest of both is extended, and ADR-0084 §2's layout gains the
+  passes.
 - **ADR-0100,** Consequences: "the audit of `v0.4.4` does not cover
   it. ADR-0104 sequences the merge after `0.5.0` for that reason."
   ADR-0100 is Proposed.
@@ -489,7 +492,9 @@ for the others. `MANIFIESTO.es.md` does not change.
    ADR-0100's and ADR-0107's sentences read after it, and records the
    notice of §3.
 2. **Before the first pass: how a pass runs.** An ADR extends ADR-0083
-   and ADR-0084:
+   and ADR-0084, and supersedes ADR-0083's "once per stage" and
+   ADR-0084 §1's one commit for the passes after the first (§7). It
+   decides:
    - the layout of a pass's runs and report under
      `docs/audits/ai-review/`;
    - whether a pass also covers an area that only fixes changed since
