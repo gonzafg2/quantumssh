@@ -86,8 +86,8 @@ Ed25519 and holds a user's public key can log in as that user."
 
 **What the gate protects, and what it does not.**
 
-- It protects `0.5.0`. The production candidate holds no
-  user-authentication code that no auditor read.
+- It protects `0.5.0`. The production candidate holds no feature
+  work, user authentication included, that no auditor read.
 - It does not protect anyone who runs a `0.4.x` release. No release
   has had an independent audit: `README.md` says the server "has had
   no security audit yet". Holding a feature back keeps those users on
@@ -146,7 +146,7 @@ scope document and every report of stage 1.
 | | A `0.4.x` release before the audit | `0.5.0` |
 |---|---|---|
 | Feature work | May add it | Adds none that the auditor did not read |
-| What reviewed the code in scope | The per-PR reviewers, the tests, the fuzzers, the conformance suite, and stage 1 | The same, and the independent audit |
+| What reviewed the code in scope | The per-PR reviewers, the tests, the fuzzers, the conformance suite, and stage 1 | The same, and the independent audit, in the areas it covers (§3) |
 | Status | Alpha, not for production | The first production candidate |
 
 ## Reference-level explanation
@@ -280,7 +280,9 @@ as the first one did. Nothing new is built for it.
     not move (RFC-0017 §4). So that work is reverted on `main` before
     `0.5.0` is tagged, the revert being one of the changes §4 lets
     through, or `0.5.0` waits for an audit that covers it. The ADR
-    says which.
+    says which. The code outside the areas covered that no feature
+    work added stays in `0.5.0` unaudited, and the ADR names those
+    areas.
   - `scope.md` names the tag, with each area's files, line count and
     decisions at it, as ADR-0099 did for `v0.4.4`.
 - **What the auditor receives** is RFC-0023 §3's list, with every
@@ -421,8 +423,9 @@ auditor's report names.
   audit is extended (§5)." Under §3 of this RFC the audit is extended
   to each feature that a release ships before the audit's commit.
   Until it runs, a pass of stage 1 has read that code, and no audit
-  has. Code that §3 reverts is not audited, and does not ship before
-  `0.5.0`.
+  has. Code that §3 reverts is not audited, and does not ship in
+  `0.5.0`. If a `0.4.x` shipped it before the revert, it ran there
+  unaudited (Drawbacks).
 - **RFC-0025, first unresolved question,** "Sequencing against the
   audit". ADR-0104 records how it was settled. §1 of this RFC settles
   it again.
