@@ -113,8 +113,10 @@ sentences read, and their text is not edited.
   surface the threat model trusts most, and the audit of `v0.4.4` does
   not cover it. ADR-0104 sequences the merge after `0.5.0` for that
   reason." It reads: the audit of `v0.4.4` does not cover it. The
-  implementation merges before `0.5.0` (§1). A pass of stage 1 reads it
-  before its release. The audit covers it when the audit's commit is a
+  implementation merges without waiting for `v0.5.0` (§1). If an audit
+  funded first holds it back, it is reverted from `main` and ships in
+  the first release after `0.5.0`, outside the audit (RFC-0027 §7).
+  Otherwise a pass of stage 1 reads it before its release. The audit covers it when the audit's commit is a
   release that holds it and the audit's scope includes every area the
   implementation changes, area 2, Authentication, among them. If a
   program accepts an audit that leaves one of them out, RFC-0027 §3
@@ -124,8 +126,8 @@ sentences read, and their text is not edited.
   (RFC-0027, Drawbacks).
 - **ADR-0107 §3.** "implementing RFC-0025's post-quantum user keys after
   `0.5.0` (ADR-0104)". It reads: implementing RFC-0025's post-quantum
-  user keys, which merge before `0.5.0` (this ADR, §1). The application
-  states it that way.
+  user keys, which merge without waiting for `v0.5.0` (this ADR, §1).
+  The application states it that way.
 
 ### 4. The notice to Sovereign Tech Resilience
 
@@ -187,8 +189,14 @@ commit is named (RFC-0027 §7), not here.
 - The implementation of post-quantum user keys no longer waits on a
   date nobody can promise. The exposure ADR-0104 records, "anyone who
   can forge Ed25519 and holds a user's public key can log in as that
-  user", ends for `0.4.x` users when the window opens, not after the
-  audit.
+  user", can end during the window, not only after the audit. Opening
+  the window does not end it: `ssh-ed25519` stays accepted. It ends
+  as RFC-0025 §5 says, for an account in account mode when its
+  `ssh-ed25519` lines are removed and the server restarted, in
+  service-account mode when the last line is gone, and for every user
+  when `auth.refuse_ed25519_user_keys` is set (ADR-0102). A
+  certificate over an Ed25519 key stays accepted until it expires,
+  unless the switch is set.
 - An audit of the whole scope reviews the code that ships, user
   authentication included. A partial one keeps the feature work
   outside its areas out of `0.5.0` (RFC-0027 §3). Either way, `0.5.0`
