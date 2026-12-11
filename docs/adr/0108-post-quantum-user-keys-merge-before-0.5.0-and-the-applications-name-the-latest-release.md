@@ -1,7 +1,7 @@
 # ADR 0108: Post-quantum user keys merge before `0.5.0`, and the applications name the latest release
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-11)
+- **Status:** Accepted
+- **Date:** 2026-12-11 (accepted with this pull request, [#417](https://github.com/gonzafg2/quantumssh/pull/417), as RFC-0027 §8 asks at acceptance; drafted 2026-12-11)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0027](../rfcs/0027-feature-work-merges-before-the-independent-audit.md) (Accepted 2026-12-09; [#408](https://github.com/gonzafg2/quantumssh/pull/408)), its §8, item 1: "At acceptance: the merge order".
