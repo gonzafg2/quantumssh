@@ -70,7 +70,9 @@ This section supersedes ADR-0104 §1.
 - **ADR-0100 to ADR-0104** stay Proposed until that pull request, and
   become Accepted with it, as ADR-0104 §1 said.
 - **The release that opens the window** is the first that includes the
-  implementation. It is a `0.4.x` (RFC-0027 §5).
+  implementation. It is a `0.4.x` (RFC-0027 §5), unless the last bullet
+  of this section reverts the implementation: then it is the first
+  release after `0.5.0` (RFC-0027 §7).
   - It is tagged after a pass of stage 1 has read the implementation,
     every finding that holds in it is fixed, and every residual is
     recorded in threat model §7 (RFC-0027 §2).
@@ -168,7 +170,8 @@ RFC-0027 §3 requires it, and fixes who, when and what.
 
 - `README.md`, under "What is post-quantum today" and in the roadmap:
   post-quantum user keys are decided for a `0.4.x` release before
-  `0.5.0`, not for the first release after it.
+  `0.5.0`, or for the first release after it if an audit funded first
+  holds them back (§1).
 - `docs/deployment.md` §10: user authentication stays `ssh-ed25519`
   until a release accepts composite user keys.
 - The Status lines of ADR-0099, ADR-0100, ADR-0104 and ADR-0107 point
