@@ -112,8 +112,12 @@ sentences read, and their text is not edited.
   not cover it. ADR-0104 sequences the merge after `0.5.0` for that
   reason." It reads: the audit of `v0.4.4` does not cover it. The
   implementation merges before `0.5.0` (§1). A pass of stage 1 reads it
-  before its release, and the audit covers it when the audit's commit
-  is a release that holds it (RFC-0027 §3). Until then, `0.4.x`
+  before its release. The audit covers it when the audit's commit is a
+  release that holds it and the audit's scope includes every area the
+  implementation changes, area 2, Authentication, among them. If a
+  program accepts an audit that leaves one of them out, RFC-0027 §3
+  applies: the implementation is reverted on `main` before `0.5.0`, or
+  `0.5.0` waits for an audit that covers it. Until then, `0.4.x`
   releases ship pre-authentication code that no auditor has read
   (RFC-0027, Drawbacks).
 - **ADR-0107 §3.** "implementing RFC-0025's post-quantum user keys after
@@ -182,9 +186,10 @@ commit is named (RFC-0027 §7), not here.
   can forge Ed25519 and holds a user's public key can log in as that
   user", ends for `0.4.x` users when the window opens, not after the
   audit.
-- A program that accepts reviews the code that ships, user
-  authentication included, and `0.5.0` holds no feature work that no
-  auditor read (RFC-0027 §5).
+- An audit of the whole scope reviews the code that ships, user
+  authentication included. A partial one keeps the feature work
+  outside its areas out of `0.5.0` (RFC-0027 §3). Either way, `0.5.0`
+  holds no feature work that no auditor read (RFC-0027 §5).
 
 ### Negative
 
