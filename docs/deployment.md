@@ -704,7 +704,7 @@ Host qssh.example.org
   default asks, and `accept-new` trusts whatever answers first.
 
 These options do not cover user authentication, which stays
-`ssh-ed25519` until a release after `0.5.0` accepts composite user keys
+`ssh-ed25519` until a release accepts composite user keys
 ([RFC-0025](rfcs/0025-post-quantum-user-keys.md)).
 
 **Where the block goes.** Not in a file that an `ssh` older than 10.6
