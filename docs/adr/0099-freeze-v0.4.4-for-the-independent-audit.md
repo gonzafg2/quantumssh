@@ -1,6 +1,6 @@
 # ADR 0099: Freeze `v0.4.4` for the independent audit
 
-- **Status:** Accepted
+- **Status:** Accepted; two bullets of its Decision, "The applications name `v0.4.4`" and "if a program asks for a newer commit, an ADR that supersedes this one names it", are superseded by [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §2 (RFC-0027 §3). The rest stands until a program accepts an application
 - **Date:** 2026-12-07 (accepted with the implementing PR [#396](https://github.com/gonzafg2/quantumssh/pull/396); drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**

@@ -1,6 +1,6 @@
 # ADR 0100: Accept `ssh-mldsa44-ed25519` user keys, bare and certified
 
-- **Status:** Proposed
+- **Status:** Proposed; how the Consequences' sentence on ADR-0104's sequencing reads after RFC-0027 is in [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §3
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**

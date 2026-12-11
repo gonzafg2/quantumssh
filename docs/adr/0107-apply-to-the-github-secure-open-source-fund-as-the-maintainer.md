@@ -1,6 +1,6 @@
 # ADR 0107: Apply to the GitHub Secure Open Source Fund as the maintainer, for security work that is not the audit
 
-- **Status:** Proposed
+- **Status:** Proposed; how §3's "after `0.5.0` (ADR-0104)" reads after RFC-0027 is in [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §3
 - **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
