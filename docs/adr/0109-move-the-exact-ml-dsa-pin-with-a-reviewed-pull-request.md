@@ -5,7 +5,7 @@
 - **Deciders:** Project lead
 - **Related:**
   - Supersedes [ADR-0035](0035-ml-dsa-crate-rustcrypto.md) §1, the version rule. ADR-0035 §2 to §5 stand.
-  - Its first use: Dependabot's [#421](https://github.com/gonzafg2/quantumssh/pull/421), which moves the pin from `0.1.2` to `0.1.3`.
+  - Its first use: Dependabot's [#425](https://github.com/gonzafg2/quantumssh/pull/425), which moves the pin from `0.1.2` to `0.1.3`. It replaced [#421](https://github.com/gonzafg2/quantumssh/pull/421), which Dependabot closed on 2026-12-20.
   - The checks a move needs: ADR-0035 §5 (the ACVP vectors), [ADR-0075](0075-wipe-the-stack-below-the-key-exchange-derivation-and-host-key.md) (the host key's stack-residue tests), [ADR-0020](0020-phase-1-ci-openssh-interop-gate.md) and [ADR-0062](0062-conformance-suite-driven-by-the-stock-openssh-client.md) (the OpenSSH conformance suite), [ADR-0060](0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md) §2 (the fuzz lockfile).
   - Parallels [ADR-0022](0022-phase-1-async-runtime-tokio.md), where a new `tokio` LTS line takes an ADR and its patch releases do not.
 
@@ -19,7 +19,7 @@ Older releases are not acceptable, because the signer is reachable
 before authentication, and #1386 fixed its constant-time issues.
 
 The rule names one release, so any later one contradicts it. `ml-dsa`
-`0.1.3` came out on 2026-12-09, and Dependabot's #421 moves the pin to
+`0.1.3` came out on 2026-12-09, and Dependabot's #425 moves the pin to
 it. Under ADR-0035, each such move needs an ADR that supersedes §1.
 
 `0.1.3`'s CHANGELOG has two entries:
@@ -87,7 +87,9 @@ as it does for `tokio` under ADR-0022.
 
 ### 4. The first move
 
-#421 moves the pin to `0.1.3`, under §2.
+#425 moves the pin to `0.1.3`, under §2. The same pull request
+updates the comment on the pin in `Cargo.toml`, which cites ADR-0035's
+rule.
 
 ## Consequences
 
@@ -155,7 +157,7 @@ itself move with a caret requirement.
 
 ## Links
 
-- Decision source: Dependabot's #421, and `ml-dsa`'s CHANGELOG as of
+- Decision source: Dependabot's #421 and #425, and `ml-dsa`'s CHANGELOG as of
   `0.1.3` (<https://github.com/RustCrypto/signatures/blob/master/ml-dsa/CHANGELOG.md>),
   read on 2026-12-19.
 - Related ADRs: ADR-0020, ADR-0022, ADR-0035, ADR-0060, ADR-0062,
