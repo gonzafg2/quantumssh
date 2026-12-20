@@ -54,9 +54,10 @@ Three parts of the first pass's setup assume there is only one pass:
   maintainer's own configuration and was discarded (ADR-0083 §3).
 - **ADR-0089's two workflows disagreed usefully.** The second rated
   AIR-002 Medium and AIR-011 High where the first had proposed Low and
-  Medium. The maintainer kept the higher ratings. The one finding the
-  maintainer dismissed, AIR-018, both workflows had proposed as
-  holding. The report's "Where the ratings differ" has the detail.
+  Medium. The maintainer kept the higher ratings. Of the two findings
+  the maintainer dismissed, AIR-018 is the one both workflows had
+  proposed as holding; on AIR-020, both workflows agreed with the
+  dismissal. The report's "Where the ratings differ" has the detail.
 
 ## Decision
 
