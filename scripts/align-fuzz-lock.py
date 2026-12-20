@@ -5,7 +5,9 @@ fuzz/ is its own workspace with its own lockfile, so on its own it drifts
 from the versions the binary ships with. Before every fuzz build, this
 script moves each package the two lockfiles share to the root's version,
 matching packages by name and semver-compatible version, with
-`cargo update --precise`. It fails if a shared package still differs
+`cargo update --precise`. It moves one package at a time and reads
+fuzz/Cargo.lock again after each move, because one update can move other
+shared packages too. It fails if a shared package still differs
 afterwards. The committed fuzz/Cargo.lock then decides only the
 fuzz-only packages.
 
@@ -52,7 +54,10 @@ def drift():
 
 
 def main():
-    for name, fuzz_version, root_version in drift():
+    tried = set()
+    while pending := [pair for pair in drift() if pair not in tried]:
+        name, fuzz_version, root_version = pending[0]
+        tried.add(pending[0])
         print(f"align {name} {fuzz_version} -> {root_version}")
         subprocess.run(
             [
