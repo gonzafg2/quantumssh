@@ -1,6 +1,6 @@
 # ADR 0084: Freeze the AI-assisted review at `v0.4.0`, and publish its scope, prompt, runs and report under `docs/audits/`
 
-- **Status:** Accepted; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals, with their comparison, to what §5 publishes with the runs and the report
+- **Status:** Accepted; [ADR-0089](0089-a-claude-model-proposes-the-stage-1-verdicts.md) adds verdicts proposed by a Claude model, a line naming it in §4's report, and those proposals, with their comparison, to what §5 publishes with the runs and the report; for the passes after the first, [ADR-0110](0110-a-pass-of-stage-1-reviews-the-areas-changed-since-the-last-pass.md) supersedes §1's one commit, and extends §2's layout and §4's report
 - **Date:** 2026-12-05 (accepted with [#377](https://github.com/gonzafg2/quantumssh/pull/377), which published the runs and the report; the scope and the prompt came first, in [#338](https://github.com/gonzafg2/quantumssh/pull/338); drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**

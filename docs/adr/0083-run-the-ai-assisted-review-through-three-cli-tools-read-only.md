@@ -1,6 +1,6 @@
 # ADR 0083: Run the AI-assisted review through the Codex CLI, `agy` and the OpenCode CLI, read-only, one run per tool and scope area
 
-- **Status:** Accepted
+- **Status:** Accepted; for the passes after the first, [ADR-0110](0110-a-pass-of-stage-1-reviews-the-areas-changed-since-the-last-pass.md) extends it and supersedes its "once per stage": the runs happen once per pass, from a clone that leaves out `docs/audits/`, after the environment is checked again
 - **Date:** 2026-12-05 (accepted once the eighteen runs it describes were published with stage 1's report, [#377](https://github.com/gonzafg2/quantumssh/pull/377); drafted 2026-12-03)
 - **Deciders:** Project lead
 - **Related:**
