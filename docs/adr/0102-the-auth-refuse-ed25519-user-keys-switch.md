@@ -1,7 +1,7 @@
 # ADR 0102: `[auth] refuse_ed25519_user_keys` refuses Ed25519 user keys and certificates before the window closes
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted
+- **Date:** 2026-12-20 (accepted with the implementing pull request; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It is policy D's switch, and it answers the RFC's third unresolved question and the switch's half of its fifth.

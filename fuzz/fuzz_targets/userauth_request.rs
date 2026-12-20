@@ -1,5 +1,6 @@
 //! `SSH_MSG_USERAUTH_REQUEST` (RFC 4252 §7) with and without a signature,
-//! and Ed25519 verification for a request naming the fixture key.
+//! and the verification of a request naming a fixture key: Ed25519 or
+//! the composite `ssh-mldsa44-ed25519` (ADR-0100).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

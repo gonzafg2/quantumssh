@@ -39,6 +39,10 @@ refused_with() {
 # holds.
 log_count() { grep -F "\"event\":\"$1\"" "$LOG" | grep -cF "$2" || true; }
 
+# log_more <event> <"field":value> <count>: the audit log holds more such
+# records than <count>.
+log_more() { [ "$(log_count "$1" "$2")" -gt "$3" ]; }
+
 # sign_cert <name> <ca> <principal> <validity> [<ssh-keygen option>…]:
 # writes $CASE_DIR/<name>-cert.pub for the certificate key.
 sign_cert() {
@@ -253,9 +257,41 @@ case_unauthorized_key_refused() {
     grep -qF "Permission denied (publickey)." <<<"$out" || fail "refused for another reason: $out"
 }
 
-# The server names ssh-ed25519 as the only signature algorithm it takes
-# (server-sig-algs), so the client has nothing to offer from an RSA or an
-# ECDSA key.
+# ADR-0100 §1, ADR-0103: in the window, an Ed25519 key still logs in, and
+# auth.succeeded names its algorithm.
+case_ed25519_user_key() {
+    local out before
+    before="$(log_count auth.succeeded '"user_key_algorithm":"ssh-ed25519"')"
+    out="$(ssh "${SSH_OPTS[@]}" "$HOST" 'echo ed25519-ok')" || fail "ssh exited $?"
+    [ "$out" = "ed25519-ok" ] || fail "output '$out' != 'ed25519-ok'"
+    wait_for 5 log_more auth.succeeded '"user_key_algorithm":"ssh-ed25519"' "$before" \
+        || fail "no auth.succeeded with user_key_algorithm ssh-ed25519 (ADR-0103)"
+}
+
+# ADR-0100 §1, ADR-0103: a composite key that authorized_keys lists logs
+# in, and auth.succeeded names its algorithm; one it does not list is
+# refused as an Ed25519 key is.
+case_composite_user_key() {
+    local out before
+    before="$(log_count auth.succeeded '"user_key_algorithm":"ssh-mldsa44-ed25519"')"
+    out="$(ssh -i "$WORK/compositekey" -p "$PORT" "${COMMON[@]}" "$HOST" 'echo composite-ok')" \
+        || fail "ssh exited $?"
+    [ "$out" = "composite-ok" ] || fail "output '$out' != 'composite-ok'"
+    wait_for 5 log_more auth.succeeded '"user_key_algorithm":"ssh-mldsa44-ed25519"' "$before" \
+        || fail "no auth.succeeded with user_key_algorithm ssh-mldsa44-ed25519 (ADR-0103)"
+    ssh-keygen -t mldsa44-ed25519 -N "" -f "$CASE_DIR/stranger" -q
+    if out="$(ssh -v -i "$CASE_DIR/stranger" -p "$PORT" "${COMMON[@]}" -o BatchMode=yes \
+        "$HOST" true 2>&1)"; then
+        fail "a composite key that authorized_keys does not list was let in"
+    fi
+    grep -qF "Offering public key: $CASE_DIR/stranger MLDSA44-ED25519" <<<"$out" \
+        || fail "the client never offered the unlisted composite key: $out"
+    grep -qF "Permission denied (publickey)." <<<"$out" || fail "refused for another reason: $out"
+}
+
+# The server names the composite and ssh-ed25519 as the signature
+# algorithms it takes (server-sig-algs, ADR-0100 §6), so the client has
+# nothing to offer from an RSA or an ECDSA key.
 case_legacy_user_keys_refused() {
     local t out
     if ! client_has_key_type ssh-rsa || ! client_has_key_type ecdsa-sha2-nistp256; then
@@ -268,8 +304,8 @@ case_legacy_user_keys_refused() {
             "$HOST" true 2>&1)"; then
             fail "a client with only an $t key was let in"
         fi
-        grep -qF "server-sig-algs=<ssh-ed25519>" <<<"$out" \
-            || fail "$t: the server did not name ssh-ed25519 alone"
+        grep -qF "server-sig-algs=<ssh-mldsa44-ed25519,ssh-ed25519>" <<<"$out" \
+            || fail "$t: the server did not name ssh-mldsa44-ed25519 and ssh-ed25519 alone"
         grep -qF "Permission denied (publickey)." <<<"$out" \
             || fail "$t: refused for another reason"
     done
@@ -295,6 +331,37 @@ case_auth_attempt_budget() {
     grep -qF ":11: too-many-auth-attempts" <<<"$out" || fail "ended for another reason: $out"
 }
 
+# ADR-0100 §7: the stock client offers an agent's keys before the key
+# given with -i, so with twelve other keys in its agent the composite key
+# is never offered before the attempts run out; IdentitiesOnly reaches
+# it. The agent's socket lives under a short directory: a socket path is
+# limited to about 100 bytes.
+case_auth_budget_with_agent() {
+    local i out dir sock agent
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/qssh-agent.XXXXXX")"
+    sock="$dir/s"
+    ssh-agent -D -a "$sock" >/dev/null 2>&1 &
+    agent=$!
+    wait_for 5 test -S "$sock" || fail "the agent never listened on $sock"
+    for i in $(seq 1 12); do
+        ssh-keygen -t ed25519 -N "" -f "$CASE_DIR/a$i" -q
+        SSH_AUTH_SOCK="$sock" ssh-add -q "$CASE_DIR/a$i" 2>/dev/null || fail "ssh-add a$i failed"
+    done
+    # The first value of an option wins: IdentitiesOnly=no comes before
+    # COMMON's yes.
+    if out="$(SSH_AUTH_SOCK="$sock" ssh -o IdentitiesOnly=no -i "$WORK/compositekey" -p "$PORT" \
+        "${COMMON[@]}" -o BatchMode=yes "$HOST" true 2>&1)"; then
+        fail "the composite key got through after twelve agent keys"
+    fi
+    grep -qF ":11: too-many-auth-attempts" <<<"$out" || fail "ended for another reason: $out"
+    out="$(SSH_AUTH_SOCK="$sock" ssh -i "$WORK/compositekey" -p "$PORT" "${COMMON[@]}" \
+        "$HOST" 'echo identities-only')" || fail "IdentitiesOnly did not reach the composite key"
+    [ "$out" = "identities-only" ] || fail "output '$out' != 'identities-only'"
+    kill "$agent" 2>/dev/null || true
+    wait "$agent" 2>/dev/null || true
+    rm -rf "$dir"
+}
+
 # `ssh-keygen -s` signs for the `tester` principal with a validity window,
 # and the exec round trip runs on the certificate alone: its key is not in
 # authorized_keys.
@@ -306,7 +373,27 @@ case_openssh_cert() {
         || fail "ssh exited $?"
     [ "$out" = "cert-ok" ] || fail "output '$out' != 'cert-ok'"
     wait_for 5 log_has auth.succeeded '"cert_key_id":"tester@interop"' \
-        || fail "auth.succeeded lacks cert_key_id (ADR-0051)"
+        '"user_key_algorithm":"ssh-ed25519"' \
+        || fail "auth.succeeded lacks cert_key_id (ADR-0051) or user_key_algorithm ssh-ed25519 (ADR-0103)"
+}
+
+# ADR-0100 §4: `ssh-keygen -s` over a composite key writes an
+# `ssh-mldsa44-ed25519-cert`, which logs in on its own: its key is not in
+# authorized_keys. auth.succeeded names the certified key's algorithm
+# (ADR-0103).
+case_composite_cert() {
+    local out
+    cp "$WORK/compositecertkey.pub" "$CASE_DIR/composite.pub"
+    ssh-keygen -q -s "$WORK/ca" -I "composite@interop" -n tester -V -5m:+5m "$CASE_DIR/composite.pub"
+    ssh-keygen -Lf "$CASE_DIR/composite-cert.pub" | grep -qF "Type: ssh-mldsa44-ed25519-cert user certificate" \
+        || fail "ssh-keygen did not write an ssh-mldsa44-ed25519-cert"
+    out="$(ssh -i "$WORK/compositecertkey" -p "$PORT" "${COMMON[@]}" \
+        -o CertificateFile="$CASE_DIR/composite-cert.pub" "$HOST" 'echo composite-cert-ok')" \
+        || fail "ssh exited $?"
+    [ "$out" = "composite-cert-ok" ] || fail "output '$out' != 'composite-cert-ok'"
+    wait_for 5 log_has auth.succeeded '"cert_key_id":"composite@interop"' \
+        '"user_key_algorithm":"ssh-mldsa44-ed25519"' \
+        || fail "no auth.succeeded with the certificate and user_key_algorithm ssh-mldsa44-ed25519"
 }
 
 # A certificate for another principal, an expired one, one from a CA the
@@ -334,6 +421,50 @@ case_openssh_cert_refusals() {
         grep -qF "Permission denied (publickey)." <<<"$out" \
             || fail "the $refused certificate was refused for another reason: $out"
     done
+}
+
+# ADR-0102 §2: with auth.refuse_ed25519_user_keys set, server-sig-algs
+# names the composite alone, an Ed25519 key and an Ed25519 certificate
+# are refused as a key type the server does not take, and the composite
+# logs in. A second server, on its own port, whose authorized_keys holds
+# the composite key alone: an ssh-ed25519 line would stop it.
+case_ed25519_refused_with_switch() {
+    local sw_port=$((10#$PORT + 1)) main_srv=$SRV main_log=$LOG out
+    cp "$WORK/compositekey.pub" "$CASE_DIR/authorized_keys"
+    printf 'schema_version = 1\n\n[auth]\nrefuse_ed25519_user_keys = true\ntrusted_user_ca_keys = "%s"\n\n[limits]\naccept_burst = 256\n' \
+        "$WORK/trusted_user_ca_keys" >"$CASE_DIR/config.toml"
+    LOG=$CASE_DIR/server.log
+    "$BIN" --config "$CASE_DIR/config.toml" \
+        --listen "127.0.0.1:$sw_port" \
+        --host-key "$WORK/hostkey" \
+        --authorized-keys "$CASE_DIR/authorized_keys" \
+        --log-format json \
+        >"$LOG" 2>&1 &
+    SRV=$!
+    wait_for 10 log_has server.started || fail "the server never started on port $sw_port"
+    if out="$(ssh -v -i "$WORK/clientkey" -p "$sw_port" "${COMMON[@]}" -o BatchMode=yes \
+        "$HOST" true 2>&1)"; then
+        fail "an Ed25519 key was let in with the switch set"
+    fi
+    grep -qF "server-sig-algs=<ssh-mldsa44-ed25519>" <<<"$out" \
+        || fail "the server did not name ssh-mldsa44-ed25519 alone: $out"
+    grep -qF "Offering public key: $WORK/clientkey ED25519" <<<"$out" \
+        || fail "the client never offered the Ed25519 key: $out"
+    grep -qF "Permission denied (publickey)." <<<"$out" || fail "refused for another reason: $out"
+    sign_cert ed25519 "$WORK/ca" tester -5m:+5m
+    if out="$(ssh -v -i "$WORK/certkey" -p "$sw_port" "${COMMON[@]}" -o BatchMode=yes \
+        -o CertificateFile="$CASE_DIR/ed25519-cert.pub" "$HOST" true 2>&1)"; then
+        fail "an Ed25519 certificate was let in with the switch set"
+    fi
+    grep -qF "Offering public key: $CASE_DIR/ed25519-cert.pub ED25519-CERT" <<<"$out" \
+        || fail "the client never offered the Ed25519 certificate: $out"
+    grep -qF "Permission denied (publickey)." <<<"$out" || fail "refused for another reason: $out"
+    out="$(ssh -i "$WORK/compositekey" -p "$sw_port" "${COMMON[@]}" "$HOST" 'echo switch-ok')" \
+        || fail "the composite key did not log in with the switch set"
+    [ "$out" = "switch-ok" ] || fail "output '$out' != 'switch-ok'"
+    stop_server
+    SRV=$main_srv
+    LOG=$main_log
 }
 
 # ---------------------------------------------------------------------
@@ -862,6 +993,17 @@ case_account_certificate_principal() {
     grep -qF "Offering public key: $CASE_DIR/alice-cert.pub ED25519-CERT" <<<"$out" \
         || fail "the client never offered the certificate: $out"
     grep -qF "Permission denied (publickey)." <<<"$out" || fail "refused for another reason: $out"
+}
+
+# ADR-0100 §8: a composite key in an account's key file, next to its
+# Ed25519 key, logs in to that account.
+case_account_composite_key() {
+    account_mode || return 0
+    local out
+    out="$(acct_ssh alice_composite qssh-alice@127.0.0.1 'id -un')" || fail "ssh exited $?"
+    [ "$out" = qssh-alice ] || fail "the session ran as '$out'"
+    wait_for 5 log_has auth.succeeded '"user_key_algorithm":"ssh-mldsa44-ed25519"' '"account":"qssh-alice"' \
+        || fail "no auth.succeeded for qssh-alice with user_key_algorithm ssh-mldsa44-ed25519"
 }
 
 # ADR-0074 §2, §4: each session joins a session keyring of its own. Where

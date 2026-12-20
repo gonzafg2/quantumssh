@@ -164,15 +164,18 @@ with_tty() {
 }
 
 # ---------------------------------------------------------------------
-# Fixtures: a composite host key (ADR-0047), an Ed25519 client key that
-# authorized_keys lists, and a user CA the server trusts (ADR-0050 §3),
-# composite only (§4), with a key that only its certificates authorize.
+# Fixtures: a composite host key (ADR-0047), an Ed25519 and a composite
+# client key that authorized_keys lists (ADR-0100), and a user CA the
+# server trusts (ADR-0050 §3), composite only (§4), with an Ed25519 and a
+# composite key that only its certificates authorize.
 ssh-keygen -t mldsa44-ed25519 -N "" -f "$WORK/hostkey" -q
 ssh-keygen -t ed25519 -N "" -f "$WORK/clientkey" -q
-cat "$WORK/clientkey.pub" >"$WORK/authorized_keys"
+ssh-keygen -t mldsa44-ed25519 -N "" -f "$WORK/compositekey" -q
+cat "$WORK/clientkey.pub" "$WORK/compositekey.pub" >"$WORK/authorized_keys"
 ssh-keygen -t mldsa44-ed25519 -N "" -f "$WORK/ca" -q
 cp "$WORK/ca.pub" "$WORK/trusted_user_ca_keys"
 ssh-keygen -t ed25519 -N "" -f "$WORK/certkey" -q
+ssh-keygen -t mldsa44-ed25519 -N "" -f "$WORK/compositecertkey" -q
 # The suite opens its connections back to back, far more than ADR-0028's
 # default burst of 10 admits from one source.
 printf 'schema_version = 1\n\n[auth]\ntrusted_user_ca_keys = "%s"\n\n[limits]\naccept_burst = 256\n' \
@@ -227,6 +230,10 @@ account_setup() {
         ssh-keygen -t ed25519 -N "" -f "$WORK/acct_$name" -q
         install -o root -g root -m 0644 "$WORK/acct_$name.pub" "$ACCT_DIR/keys/qssh-$name"
     done
+    # qssh-alice also has a composite key (ADR-0100 §5): both types in
+    # one key file.
+    ssh-keygen -t mldsa44-ed25519 -N "" -f "$WORK/acct_alice_composite" -q
+    cat "$WORK/acct_alice_composite.pub" >>"$ACCT_DIR/keys/qssh-alice"
     {
         printf 'schema_version = 1\n\n[server]\nlisten = "127.0.0.1:%s"\n' "$ACCT_PORT"
         printf 'host_key = "%s/host_key"\n\n' "$ACCT_DIR"

@@ -959,7 +959,13 @@ private key or they do not. A connection has a budget of 12
 authentication requests. Each one that fails spends one, and so does
 a probe of a key the server knows; the twelfth ends the connection
 with `SSH_DISCONNECT_BY_APPLICATION` (11), reason
-`too-many-auth-attempts`. Authentication-failure events must be
+`too-many-auth-attempts`. A peer that knows an authorized public key
+can make the server verify one bad signature per request. In the
+release profile a failed `ssh-mldsa44-ed25519` verification took a
+median of 22.1 µs and a failed `ssh-ed25519` one 19.2 µs (p99 28.5 µs
+and 26.8 µs; 5,000 runs each on one Apple M4 Pro, 2026-12-20;
+[ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md) §3). The composite's Ed25519 half runs only once its
+ML-DSA half verifies. Authentication-failure events must be
 rate-limited per source. The per-target-user dimension is
 deliberately omitted: on a public-key-only server, per-user
 counters create a user-enumeration oracle, where the attacker
@@ -1374,10 +1380,22 @@ repeating it.
   when both halves verify, so a defect confined to the ML-DSA half
   degrades host authentication to Ed25519 alone, not below it.
   Fingerprints stay compact. Defends §5.2.3.
-- **User-authentication signatures are classical, by deliberate
+- **Composite post-quantum user keys, next to `ssh-ed25519` for a
+  window.** A user key may be `ssh-mldsa44-ed25519`, bare or in an
+  `ssh-mldsa44-ed25519-cert` certificate ([ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md)). Its
+  signatures pair ML-DSA-44 with Ed25519 and are valid only when both
+  halves verify, as the host key's are. `ssh-ed25519` keys and
+  certificates stay accepted for a window that a later release closes
+  ([ADR-0104](adr/0104-the-user-key-window-opens-after-0.5.0.md) §2); `[auth] refuse_ed25519_user_keys` closes it for
+  one server before that ([ADR-0102](adr/0102-the-auth-refuse-ed25519-user-keys-switch.md)). A component key belongs to
+  one loaded key in one role: two keys that share one, or one key in two
+  roles, stop the server at startup ([ADR-0101](adr/0101-refuse-to-start-when-two-loaded-keys-share-a-component-key.md)). Defends §5.3.2
+  against a CRQC, for the users who move to the composite.
+- **`ssh-ed25519` user keys are classical, by deliberate
   sequencing.** The user-authentication algorithm
-  [ADR-0021](adr/0021-phase-1-negotiation-profile.md) fixes
-  (`ssh-ed25519` only) relies on elliptic-curve signatures that a
+  [ADR-0021](adr/0021-phase-1-negotiation-profile.md) fixed
+  (`ssh-ed25519` only), which stays accepted for the window above,
+  relies on elliptic-curve signatures that a
   cryptographically relevant quantum computer (CRQC) would break.
   Host authentication was in the same position until the RFC-0012
   cut-over, and the reasoning below is why it could move second.
@@ -1409,7 +1427,8 @@ repeating it.
   [RFC-0006](rfcs/0006-post-quantum-host-key-signatures.md) (the
   composite target, drafted as `ssh-mldsa44-ed25519@openssh.com`
   and adopted as `ssh-mldsa44-ed25519`) and RFC-0012, tracked under
-  issue #109.
+  issue #109. [RFC-0025](rfcs/0025-post-quantum-user-keys.md) extends the composite to user keys
+  (above).
 - **Forward secrecy.** Ephemeral KEM secrets are not persisted and
   are zeroised after derivation. Defends §5.5.3.
 - **Negotiation MAC binding.** The agreed algorithm list is bound
@@ -1475,10 +1494,22 @@ repeating it.
 - **Authentication-event records include key fingerprint.** Defends
   §5.3.3 post-hoc detection. A certificate authentication adds its
   key ID, serial, CA fingerprint and principal
-  ([ADR-0051](adr/0051-certificate-audit-fields.md)).
+  ([ADR-0051](adr/0051-certificate-audit-fields.md)). `auth.succeeded`
+  also names the user key's algorithm, the certified key's for a
+  certificate ([ADR-0103](adr/0103-user-key-algorithm-on-auth-succeeded.md)), so an operator can see who still logs
+  in with `ssh-ed25519`.
+- **No cryptographic work on a request's own key.** A request's
+  algorithm name must match its key blob's type, and its signature's
+  name the key's algorithm, or the connection ends. Each field has a
+  length bound per algorithm, exact for the composite, checked before
+  any cryptographic work. A bare key is looked up among the keys loaded at startup and
+  never decoded from the request; a certified composite key is decoded
+  only after the CA signature verifies, because decoding an ML-DSA
+  public key is cryptographic work on peer bytes ([ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md) §1,
+  §2, §4).
 - **User certificates from operator-listed CAs.** OpenSSH user
-  certificates for Ed25519 keys, from the CAs in
-  `[auth] trusted_user_ca_keys`
+  certificates for `ssh-mldsa44-ed25519` and Ed25519 keys, from the
+  CAs in `[auth] trusted_user_ca_keys`
   ([ADR-0050](adr/0050-accept-openssh-user-certificates.md)). Short
   lifetimes narrow §5.3.2's window, because expiry is the only
   revocation. The certificate parser runs before authentication on
@@ -1735,11 +1766,15 @@ operators must account for. The principal items, by category, are:
   authentication over to `ssh-mldsa44-ed25519` before `0.1.0`, which
   closes the host-key half of the exposure described here, provided
   clients remove the old Ed25519 key from `known_hosts`. The user-key
-  half persists: user authentication stays classical
-  `ssh-ed25519`. Post-quantum user keys are decided and not shipped
-  yet: [RFC-0025](rfcs/0025-post-quantum-user-keys.md), accepted on
-  2026-12-06, has the server accept `ssh-mldsa44-ed25519` user keys
-  beside `ssh-ed25519` for a window, then alone.
+  half persists for every `ssh-ed25519` user key. Composite user keys
+  are implemented on `main` and not released yet
+  ([RFC-0025](rfcs/0025-post-quantum-user-keys.md), ADR-0100 to ADR-0104): the server accepts
+  `ssh-mldsa44-ed25519` user keys beside `ssh-ed25519` for a window,
+  then alone. Until an `ssh-ed25519` key is gone from every file that
+  lists it, or `[auth] refuse_ed25519_user_keys` is set, a CRQC can
+  forge a login with it, whatever composite key the same user also
+  holds. A composite user key cannot live on a security key or a
+  PKCS#11 token: OpenSSH 10.6 has neither for it.
 - **Implementation flaws not caught by review, tests, or fuzzing.**
   The Phase-3 security audit is the principal compensating control;
   the project's posture is that bugs will exist and the goal is to
@@ -1752,7 +1787,9 @@ operators must account for. The principal items, by category, are:
   the post-quantum halves, have never had an independent audit
   ([ADR-0019](adr/0019-phase-1-ml-kem-crate-rustcrypto.md),
   [ADR-0035](adr/0035-ml-dsa-crate-rustcrypto.md)), nor have the
-  constant-time helpers under them. The audits the AES-GCM, ChaCha20
+  constant-time helpers under them. With composite user keys, `ml-dsa`
+  verifies peer signatures before authentication on every server, not
+  only where `trusted_user_ca_keys` is set ([ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md)). The audits the AES-GCM, ChaCha20
   and Poly1305 crates and `curve25519-dalek` report predate the
   versions pinned here, and the project knows of none for the other
   primitive crates ([`README.md`, "What vouches for the primitives"](../README.md#what-vouches-for-the-primitives)).

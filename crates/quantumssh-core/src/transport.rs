@@ -460,7 +460,9 @@ where
     /// accepts), resets both sequence counters (strict-kex), installs
     /// the negotiated AEAD ciphers, and — when the client offered
     /// `ext-info-c` — sends the encrypted `SSH_MSG_EXT_INFO` carrying
-    /// `server-sig-algs = ssh-ed25519` (ADR-0021; RFC 8308).
+    /// `server-sig-algs`: `ssh-mldsa44-ed25519,ssh-ed25519`, or the
+    /// composite alone when `refuse_ed25519_user_keys` is set (ADR-0100
+    /// §6, ADR-0102; RFC 8308).
     ///
     /// Returns the negotiation summary for the `kex.completed` event
     /// alongside the encrypted machine.
@@ -472,6 +474,7 @@ where
     /// connection breaks.
     pub async fn exchange_newkeys(
         mut self,
+        refuse_ed25519_user_keys: bool,
     ) -> Result<(Negotiated, Expect<S, ServiceRequest>), TransportError> {
         self.write_plain(&[SSH_MSG_NEWKEYS]).await?;
         // strict-kex: our NEWKEYS is on the wire — outgoing counter
@@ -516,9 +519,9 @@ where
             w.put_byte(SSH_MSG_EXT_INFO);
             w.put_uint32(1);
             w.put_string(b"server-sig-algs");
-            // The user-authentication algorithm, not the host key's:
-            // user keys stay Ed25519 (ADR-0047).
-            w.put_string(auth::KEY_ALGORITHM.as_bytes());
+            // The user-authentication algorithms, not the host key's
+            // (ADR-0047, ADR-0100 §6, ADR-0102 §2).
+            w.put_string(auth::server_sig_algs(refuse_ed25519_user_keys).as_bytes());
             next.write_sealed(&w.into_bytes()).await?;
         }
 
@@ -640,7 +643,9 @@ where
     /// signature authenticates the peer, and advances the machine to
     /// [`AuthAccepted`]. The key is a bare one listed in
     /// `authorized_keys`, or a certificate signed by one of
-    /// `trusted_cas` (ADR-0050). Every other method or key type is
+    /// `trusted_cas` (ADR-0050), of `ssh-mldsa44-ed25519` or
+    /// `ssh-ed25519` (ADR-0100); with `refuse_ed25519_user_keys`, of
+    /// `ssh-mldsa44-ed25519` only (ADR-0102). Every other method or key type is
     /// refused with `SSH_MSG_USERAUTH_FAILURE`, as is an unknown key or a
     /// refused certificate; a known one answers a probe with
     /// `SSH_MSG_USERAUTH_PK_OK`. After
@@ -669,6 +674,7 @@ where
         mut self,
         credentials: &auth::Credentials,
         trusted_cas: Option<&TrustedUserCaKeys>,
+        refuse_ed25519_user_keys: bool,
     ) -> Result<Expect<S, AuthAccepted>, TransportError> {
         // Two counters with distinct jobs: `attempts` is the hard
         // rate-limiter — every USERAUTH_REQUEST spends one, including a
@@ -685,7 +691,7 @@ where
 
         loop {
             let payload = self.read_sealed().await?;
-            let request = match auth::parse_userauth_request(&payload) {
+            let request = match auth::parse_userauth_request(&payload, refuse_ed25519_user_keys) {
                 Ok(request) => request,
                 Err(error) => {
                     let reason = match error {
@@ -771,7 +777,7 @@ where
                     session_id,
                     signed.data,
                     signed.signature,
-                    &candidate.verifying_key,
+                    &candidate.key,
                 ) == Ok(())
                 {
                     // RFC-0019 §4: in account mode the record is read now,
@@ -795,6 +801,7 @@ where
                                 target: "audit",
                                 authenticated_identity = %authenticated.fingerprint,
                                 auth_method = method,
+                                user_key_algorithm = authenticated.key_algorithm,
                                 cert_key_id = cert.map(|c| c.key_id.as_str()),
                                 cert_serial = cert.map(|c| c.serial.as_str()),
                                 cert_ca_fingerprint = cert.map(|c| c.ca_fingerprint.as_str()),
@@ -1769,6 +1776,7 @@ mod tests {
                     certificate: None,
                     pty_permitted: false,
                     account: None,
+                    key_algorithm: crate::auth::KEY_ALGORITHM,
                 },
                 inbuf: Vec::new(),
                 host_key: Arc::new(HostKey::from_seeds(&[11u8; 64])),

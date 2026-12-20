@@ -210,11 +210,18 @@ async fn an_exec_session_writes_every_catalogue_line_whatever_rust_log_says() {
         "kex.completed",
         &["peer_addr", "kex_algorithm", "host_key_algorithm"],
     );
-    line_of(
+    let succeeded = line_of(
         &seen,
         "auth.succeeded",
-        &["peer_addr", "authenticated_identity", "auth_method"],
+        &[
+            "peer_addr",
+            "authenticated_identity",
+            "auth_method",
+            "user_key_algorithm",
+        ],
     );
+    // ADR-0103: the algorithm of the key that signed.
+    assert_eq!(value(succeeded, "user_key_algorithm"), "ssh-ed25519");
     let session = [
         "peer_addr",
         "authenticated_identity",
@@ -295,11 +302,18 @@ async fn a_certificate_session_adds_the_four_cert_fields() {
         &seen,
         "auth.succeeded",
         &[
-            &["peer_addr", "authenticated_identity", "auth_method"][..],
+            &[
+                "peer_addr",
+                "authenticated_identity",
+                "auth_method",
+                "user_key_algorithm",
+            ][..],
             &cert,
         ]
         .concat(),
     );
+    // ADR-0103: the certified key's algorithm, not the certificate's type.
+    assert_eq!(value(succeeded, "user_key_algorithm"), "ssh-ed25519");
     let fingerprint = |blob: &[u8]| {
         let digest = sha2::Sha256::digest(blob);
         format!(
@@ -366,6 +380,78 @@ fn a_missing_config_file_is_one_config_error_line() {
     assert_eq!(value(line, "class"), "file_unavailable");
     // StrictModes failed, so the path is the one given.
     assert_eq!(value(line, "config_file"), missing.to_str().unwrap());
+}
+
+/// The `server.config_error` line of a server started with `config`, the
+/// host key and `authorized_keys`, which must fail to start.
+fn startup_error(config: &Path, host_key_path: &Path, authorized_keys: &Path) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_quantumssh"))
+        .arg("--config")
+        .arg(config)
+        .args(["--listen", "127.0.0.1:0", "--log-format", "json"])
+        .arg("--host-key")
+        .arg(host_key_path)
+        .arg("--authorized-keys")
+        .arg(authorized_keys)
+        .env("RUST_LOG", "off")
+        .output()
+        .expect("run the server");
+    assert!(!output.status.success());
+    let lines: Vec<String> = String::from_utf8(output.stderr)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    line_of(
+        &lines,
+        "server.config_error",
+        &["class", "error", "config_file"],
+    )
+    .to_string()
+}
+
+#[test]
+fn a_user_key_sharing_a_component_with_the_host_key_stops_the_server() {
+    // ADR-0101 §2: both places and the component, under
+    // `invalid_authorized_keys`.
+    let root = tree("key-reuse");
+    let (host_key_path, host_key, authorized_keys) =
+        host_key_and_authorized_keys(&root, &SigningKey::from_bytes(&[77u8; 32]));
+    let host_line = format!(
+        "ssh-mldsa44-ed25519 {} reused\n",
+        quantumssh_core::host_key::base64_encode_nopad(&host_key.public_key_blob())
+    );
+    write_private(&authorized_keys, &host_line);
+    let config = root.join("config.toml");
+    write_private(&config, "schema_version = 1\n");
+    let line = startup_error(&config, &host_key_path, &authorized_keys);
+    assert_eq!(value(&line, "class"), "invalid_authorized_keys");
+    let expected = format!(
+        "host key and {}, line 1 share their ML-DSA-44 key",
+        authorized_keys.display()
+    );
+    assert!(line.contains(&expected), "{line}");
+}
+
+#[test]
+fn the_switch_stops_the_server_on_an_ed25519_line() {
+    // ADR-0102 §2: the file and the line, and that the switch is set.
+    let root = tree("refuse-ed25519");
+    let (host_key_path, _host_key, authorized_keys) =
+        host_key_and_authorized_keys(&root, &SigningKey::from_bytes(&[77u8; 32]));
+    let config = root.join("config.toml");
+    write_private(
+        &config,
+        "schema_version = 1\n\n[auth]\nrefuse_ed25519_user_keys = true\n",
+    );
+    let line = startup_error(&config, &host_key_path, &authorized_keys);
+    assert_eq!(value(&line, "class"), "invalid_authorized_keys");
+    assert!(
+        line.contains(
+            "line 1: ssh-ed25519 user keys are refused because auth.refuse_ed25519_user_keys is set"
+        ),
+        "{line}"
+    );
 }
 
 #[test]

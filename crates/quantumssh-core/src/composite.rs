@@ -1,10 +1,11 @@
 //! The composite signature `ssh-mldsa44-ed25519`
-//! (`draft-ietf-sshm-composite-sigs-00` §4.1.1 and §4.2.2.1, RFC-0012):
+//! (`draft-ietf-sshm-composite-sigs-01` §4.1.1 and §4.2.2.1, RFC-0012):
 //! ML-DSA-44 and Ed25519 sign one message representative, and a
 //! signature is valid only when both halves verify.
 //!
-//! The host key signs with it (ADR-0047) and the user CA's certificate
-//! signatures are checked with it (ADR-0050 §4). ML-DSA comes from
+//! The host key signs with it (ADR-0047), and it checks the user CA's
+//! certificate signatures (ADR-0050 §4) and the signatures of composite
+//! user keys, bare or certified (ADR-0100). ML-DSA comes from
 //! `ml-dsa` (ADR-0035), signing hedged with the OS RNG.
 
 use ed25519_dalek::Signer as _;
@@ -12,7 +13,7 @@ use ml_dsa::{EncodedSignature, EncodedVerifyingKey, Keypair as _, MlDsa44, Seed}
 use sha2::{Digest, Sha512};
 use zeroize::Zeroizing;
 
-/// Algorithm name (`draft-ietf-sshm-composite-sigs-00` §4.1.1).
+/// Algorithm name (`draft-ietf-sshm-composite-sigs-01` §4.1.1).
 pub const ALGORITHM: &str = "ssh-mldsa44-ed25519";
 
 /// The composite's domain separator and label (`COMPSIG-MLDSA44-Ed25519-SHA512`,
@@ -21,7 +22,7 @@ pub const ALGORITHM: &str = "ssh-mldsa44-ed25519";
 const PREFIX: &[u8] = b"CompositeAlgorithmSignatures2025";
 const LABEL: &[u8] = b"COMPSIG-MLDSA44-Ed25519-SHA512";
 
-const MLDSA_PUBLIC_LEN: usize = 1312;
+pub const MLDSA_PUBLIC_LEN: usize = 1312;
 const MLDSA_SIGNATURE_LEN: usize = 2420;
 const SEED_LEN: usize = 32;
 

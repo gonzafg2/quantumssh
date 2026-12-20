@@ -118,6 +118,10 @@ pub struct Config {
     /// The CAs `[auth] trusted_user_ca_keys` lists; `None` accepts no
     /// certificate (ADR-0050 §3).
     pub trusted_user_ca_keys: Option<Arc<TrustedUserCaKeys>>,
+    /// `[auth] refuse_ed25519_user_keys`: refuse `ssh-ed25519` user keys
+    /// and certificates, and leave the name out of `server-sig-algs`
+    /// (ADR-0102).
+    pub refuse_ed25519_user_keys: bool,
     /// Re-keying thresholds (ADR-0026: 1 GiB / 1 hour by default).
     pub rekey: RekeyThresholds,
     /// The ADR-0028 admission caps and per-source rate limit.
@@ -140,6 +144,7 @@ pub struct Server {
     host_key: Arc<HostKey>,
     credentials: Credentials,
     trusted_user_ca_keys: Option<Arc<TrustedUserCaKeys>>,
+    refuse_ed25519_user_keys: bool,
     rekey: RekeyThresholds,
     limits: Limits,
     helper: Option<Arc<Path>>,
@@ -182,6 +187,7 @@ impl Server {
             host_key: Arc::clone(&config.host_key),
             credentials: config.credentials.clone(),
             trusted_user_ca_keys: config.trusted_user_ca_keys.clone(),
+            refuse_ed25519_user_keys: config.refuse_ed25519_user_keys,
             rekey: config.rekey,
             limits: config.limits,
             helper: config.helper.as_deref().map(Arc::from),
@@ -281,6 +287,7 @@ impl Server {
                             let host_key = Arc::clone(&self.host_key);
                             let credentials = self.credentials.clone();
                             let trusted_cas = self.trusted_user_ca_keys.clone();
+                            let refuse_ed25519 = self.refuse_ed25519_user_keys;
                             let helper = self.helper.clone();
                             let launcher = self.launcher.clone();
                             let conn_rx = shutdown.subscribe();
@@ -291,6 +298,7 @@ impl Server {
                                     host_key,
                                     credentials,
                                     trusted_cas,
+                                    refuse_ed25519,
                                     budget,
                                     rekey,
                                     guard,
@@ -403,6 +411,7 @@ async fn handle(
     host_key: Arc<HostKey>,
     credentials: Credentials,
     trusted_cas: Option<Arc<TrustedUserCaKeys>>,
+    refuse_ed25519: bool,
     budget: Duration,
     rekey: RekeyThresholds,
     guard: ConnectionGuard,
@@ -424,6 +433,7 @@ async fn handle(
             host_key,
             &credentials,
             trusted_cas.as_deref(),
+            refuse_ed25519,
             budget,
             rekey,
             &guard,
@@ -479,6 +489,7 @@ async fn run_connection(
     host_key: Arc<HostKey>,
     credentials: &Credentials,
     trusted_cas: Option<&TrustedUserCaKeys>,
+    refuse_ed25519: bool,
     budget: Duration,
     rekey: RekeyThresholds,
     guard: &ConnectionGuard,
@@ -488,7 +499,7 @@ async fn run_connection(
         let t = transport::version_exchange(stream).await?;
         let t = t.exchange_kexinit().await?;
         let t = t.run_hybrid(&host_key).await?;
-        let (negotiated, t) = t.exchange_newkeys().await?;
+        let (negotiated, t) = t.exchange_newkeys(refuse_ed25519).await?;
         info!(
             target: "audit",
             kex_algorithm = negotiated.kex_algorithm,
@@ -505,7 +516,10 @@ async fn run_connection(
         let (service, responder) = t.read_service_request().await?;
         if service.as_str() == "ssh-userauth" {
             let t = responder.accept().await?;
-            Ok::<_, TransportError>(Some(t.authenticate(credentials, trusted_cas).await?))
+            Ok::<_, TransportError>(Some(
+                t.authenticate(credentials, trusted_cas, refuse_ed25519)
+                    .await?,
+            ))
         } else {
             info!(service = %service, "service denied (only ssh-userauth supported)");
             Err(responder.deny().await)

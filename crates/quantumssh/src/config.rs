@@ -183,6 +183,8 @@ pub struct ServerSection {
 }
 
 /// `[auth]`.
+// The field names are the file's keys (RFC-0010, ADR-0102 §1).
+#[allow(clippy::struct_field_names)]
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthSection {
@@ -191,6 +193,9 @@ pub struct AuthSection {
     /// CA keys for user certificates (ADR-0050 §3); unset accepts no
     /// certificate. File-only: no flag sets it (RFC-0010).
     pub trusted_user_ca_keys: Option<String>,
+    /// Refuse `ssh-ed25519` user keys and certificates (ADR-0102); unset
+    /// is `false`. File-only: no flag sets it (RFC-0010).
+    pub refuse_ed25519_user_keys: Option<bool>,
 }
 
 /// `[logging]`.
@@ -578,6 +583,21 @@ pub mod tests {
         }
     }
 
+    /// ADR-0102 §1: a boolean, and any other type is a schema error.
+    #[test]
+    fn refuse_ed25519_user_keys_is_a_boolean() {
+        for body in [
+            "[auth]\nrefuse_ed25519_user_keys = \"true\"",
+            "[auth]\nrefuse_ed25519_user_keys = 1",
+        ] {
+            assert!(
+                matches!(rules_of(body), Err(ConfigError::SchemaError(_))),
+                "{body}"
+            );
+        }
+        assert!(rules_of("[auth]\nrefuse_ed25519_user_keys = false").is_ok());
+    }
+
     #[test]
     fn account_mode_rules_name_the_entry() {
         assert_eq!(
@@ -626,6 +646,7 @@ handshake_timeout = 10
 [auth]
 authorized_keys = "/etc/quantumssh/authorized_keys"
 trusted_user_ca_keys = "/etc/quantumssh/trusted_user_ca_keys"
+refuse_ed25519_user_keys = true
 [logging]
 format = "human"
 "#,
@@ -633,6 +654,7 @@ format = "human"
         )
         .expect("valid config");
         assert_eq!(file.schema_version, 1);
+        assert_eq!(file.auth.refuse_ed25519_user_keys, Some(true));
         assert_eq!(
             file.auth.trusted_user_ca_keys.as_deref(),
             Some("/etc/quantumssh/trusted_user_ca_keys")
@@ -648,6 +670,7 @@ format = "human"
         assert!(file.server.listen.is_none());
         assert!(file.auth.authorized_keys.is_none());
         assert!(file.auth.trusted_user_ca_keys.is_none());
+        assert!(file.auth.refuse_ed25519_user_keys.is_none());
         assert!(file.logging.format.is_none());
     }
 

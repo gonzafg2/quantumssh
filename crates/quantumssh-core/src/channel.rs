@@ -1570,6 +1570,7 @@ mod tests {
             certificate: None,
             pty_permitted: true,
             account: None,
+            key_algorithm: crate::composite::ALGORITHM,
         }
     }
 

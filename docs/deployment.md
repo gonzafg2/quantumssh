@@ -234,11 +234,13 @@ generate a new key: do not reuse the Ed25519 half of an existing key
 other type, `ssh-ed25519` included, stops the server at startup with
 `invalid_host_key`.
 
-`authorized_keys` takes plain `ssh-ed25519` lines, and `your_key.pub`
-above is the user's public key. A user who has none creates it on the
-client with `ssh-keygen -t ed25519`: by default it writes
-`~/.ssh/id_ed25519` and its `.pub`, and it asks before it replaces a
-key that is already there. A line with options
+`authorized_keys` takes plain `ssh-mldsa44-ed25519` and `ssh-ed25519`
+lines, and `your_key.pub` above is the user's public key. A user who
+has none creates a composite one on the client with OpenSSH 10.6 or
+later, `ssh-keygen -t mldsa44-ed25519`: by default it writes
+`~/.ssh/id_mldsa44_ed25519` and its `.pub`, and it asks before it
+replaces a key that is already there. Step 4, "Composite user keys",
+says what changes for `ssh-ed25519` keys. A line with options
 (`from=`, `command=`, `restrict` and the like) stops the server from
 starting until those options are enforced
 ([ADR-0040](adr/0040-refuse-authorized-keys-options-until-enforced.md)).
@@ -284,10 +286,73 @@ These optional keys exist:
 - the `[limits]` admission caps (defaults 256 connections, 100
   half-open, 10 per source);
 - `[auth] trusted_user_ca_keys`, the CAs whose user certificates log in
-  (below).
+  (below);
+- `[auth] refuse_ed25519_user_keys`, which refuses every `ssh-ed25519`
+  user key and certificate (below).
 
 ADR-0028 and ADR-0029 define the first three. The log format follows
 the stream: under systemd it is JSON.
+
+### Composite user keys
+
+A user key is `ssh-mldsa44-ed25519` or `ssh-ed25519`, and one file may
+hold both ([ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md)). A composite signature pairs ML-DSA-44 with
+Ed25519 and is valid only when both halves verify. An `ssh-ed25519` key
+stays classical: a quantum computer able to break Ed25519 could derive
+it from its public key ([threat model §7](threat-model.md#7-residual-risk)).
+Both are accepted for a window, which opens in the first release that
+accepts composite user keys and closes no sooner than 90 days and no
+later than twelve months after it. From the release that closes it,
+the server refuses `ssh-ed25519` user keys ([ADR-0104](adr/0104-the-user-key-window-opens-after-0.5.0.md) §2).
+
+- **A warning at startup.** For each key file that still holds
+  `ssh-ed25519` keys, the server logs `key file holds ssh-ed25519 user
+  keys`, with the file and their count.
+- **One key, one role.** Two different keys that share a component key,
+  or one key listed both as a user key and as the host key or a CA key,
+  stop the server with `invalid_authorized_keys`, naming both places
+  ([ADR-0101](adr/0101-refuse-to-start-when-two-loaded-keys-share-a-component-key.md)). Generate each composite key new; do not build one
+  around an Ed25519 key that is already in use.
+- **The client offers its agent's keys first.** A stock client offers
+  the keys of its agent, then its default identity files, and
+  `~/.ssh/id_mldsa44_ed25519` is the last of those. The server takes 12
+  authentication requests per connection, so a client with many keys
+  can run out before it offers the composite. Use `IdentitiesOnly`:
+  `ssh -o IdentitiesOnly=yes -i ~/.ssh/id_mldsa44_ed25519`, or
+  `IdentitiesOnly yes` and `IdentityFile ~/.ssh/id_mldsa44_ed25519` in
+  the host's block (§10). While both of a user's keys are listed, a
+  client that also has `~/.ssh/id_ed25519` logs in with that one first.
+
+**Moving the users of a server:**
+
+1. Each user generates a composite key with
+   `ssh-keygen -t mldsa44-ed25519`. Add the composite lines next to
+   the `ssh-ed25519` ones and restart. A release that does not accept
+   composite user keys refuses to start with these files, so keep the
+   old ones for a rollback.
+2. Each user logs in once with
+   `ssh -o IdentitiesOnly=yes -i ~/.ssh/id_mldsa44_ed25519`. The
+   `auth.succeeded` record of that login has `user_key_algorithm`
+   `ssh-mldsa44-ed25519` ([ADR-0103](adr/0103-user-key-algorithm-on-auth-succeeded.md)).
+3. Reissue certificates over composite keys (below). A certificate
+   over an Ed25519 key stays accepted until it expires, the switch is
+   set, or the window closes.
+4. Remove the `ssh-ed25519` lines, set the switch and restart:
+
+   ```toml
+   [auth]
+   refuse_ed25519_user_keys = true
+   ```
+
+   The server then refuses every `ssh-ed25519` key and certificate, as
+   the release that closes the window will ([ADR-0102](adr/0102-the-auth-refuse-ed25519-user-keys-switch.md)). A key file
+   that still holds an `ssh-ed25519` line stops it at startup, naming
+   the line. Unsetting the switch undoes the step.
+
+With the switch set, the server's `server-sig-algs` names
+`ssh-mldsa44-ed25519` alone, where negotiation profile version 1 also
+lists `ssh-ed25519`. A stock client consults that list for RSA keys
+only, so it offers the same keys either way.
 
 ### User certificates
 
@@ -308,7 +373,8 @@ authorized_keys      = "/etc/quantumssh/authorized_keys"
 trusted_user_ca_keys = "/etc/quantumssh/trusted_user_ca_keys"
 ```
 
-Sign a user's Ed25519 key with a principal and a validity window:
+Sign a user's key, composite or Ed25519, with a principal and a
+validity window:
 
 ```sh
 ssh-keygen -s user_ca -I alice@laptop -n alice -V +8h alice_key.pub
@@ -336,7 +402,9 @@ ssh-keygen -s user_ca -I alice@laptop -n alice -V +8h alice_key.pub
 - **CA algorithm.** The CA key is `ssh-mldsa44-ed25519` only, which
   OpenSSH 10.6 or later can generate and sign with. An `ssh-ed25519`
   line stops the server with `invalid_trusted_user_ca_keys`
-  (ADR-0050 §4). The users' own keys stay Ed25519.
+  (ADR-0050 §4). The certificate type follows the user's key:
+  `ssh-mldsa44-ed25519-cert` for a composite key
+  ([ADR-0100](adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md) §4).
 
 A refused certificate fails like an unknown key. The server records the
 reason (for example `expired` or `principal_mismatch`) in a
@@ -703,9 +771,14 @@ Host qssh.example.org
   before the first connection, from its `.pub` line (step 3). The
   default asks, and `accept-new` trusts whatever answers first.
 
-These options do not cover user authentication, which stays
-`ssh-ed25519` until a release accepts composite user keys
-([RFC-0025](rfcs/0025-post-quantum-user-keys.md)).
+These options do not cover user authentication. To log in with a
+composite user key (step 4, "Composite user keys"), add to the same
+block:
+
+```
+    IdentitiesOnly yes
+    IdentityFile ~/.ssh/id_mldsa44_ed25519
+```
 
 **Where the block goes.** Not in a file that an `ssh` older than 10.6
 reads, on a machine that has one:

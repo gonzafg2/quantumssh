@@ -36,14 +36,14 @@ async fn full_handshake_then_encrypted_ext_info_and_service_denial_chacha20() {
     .await;
 
     // ext-info-c was offered: the server's first encrypted packet
-    // must be EXT_INFO with server-sig-algs = ssh-ed25519 (RFC 8308;
-    // ADR-0021).
+    // must be EXT_INFO with server-sig-algs naming both user-key
+    // algorithms (RFC 8308; ADR-0021, ADR-0100 §6).
     let ext_info = client.read_sealed(&mut stream).await;
     let mut r = Reader::new(&ext_info);
     assert_eq!(r.byte().unwrap(), kex::SSH_MSG_EXT_INFO);
     assert_eq!(r.uint32().unwrap(), 1, "exactly one extension");
     assert_eq!(r.string(64).unwrap(), b"server-sig-algs");
-    assert_eq!(r.string(64).unwrap(), b"ssh-ed25519");
+    assert_eq!(r.string(64).unwrap(), b"ssh-mldsa44-ed25519,ssh-ed25519");
     r.finish().unwrap();
 
     // Service denied for an unsupported service.
@@ -790,7 +790,7 @@ async fn auth_user_name_change_ends_the_connection() {
 
     // The same user again is still answered.
     client
-        .write_sealed(&mut stream, &probe_auth_request(&[0xe0u8; 12]))
+        .write_sealed(&mut stream, &probe_auth_request(&unlisted_key_blob()))
         .await;
     let reply = client.read_sealed(&mut stream).await;
     assert_eq!(reply.first(), Some(&auth::SSH_MSG_USERAUTH_FAILURE));
@@ -804,12 +804,18 @@ async fn auth_user_name_change_ends_the_connection() {
     w.put_string(b"publickey");
     w.put_boolean(false);
     w.put_string(b"ssh-ed25519");
-    w.put_string(&[0xe0u8; 12]);
+    w.put_string(&unlisted_key_blob());
     client.write_sealed(&mut stream, &w.into_bytes()).await;
     let reply = client.read_sealed(&mut stream).await;
     let mut r = Reader::new(&reply);
     assert_eq!(r.byte().unwrap(), kex::SSH_MSG_DISCONNECT);
     assert_eq!(r.uint32().unwrap(), 2, "SSH_DISCONNECT_PROTOCOL_ERROR");
+}
+
+/// A well-formed `ssh-ed25519` blob of a key no test server lists: the
+/// blob's type must be the request's algorithm (ADR-0100 §1).
+fn unlisted_key_blob() -> Vec<u8> {
+    auth_test_blob(&SigningKey::from_bytes(&[0xe0u8; 32]).verifying_key())
 }
 
 #[tokio::test]
@@ -985,6 +991,161 @@ async fn a_bare_key_still_signs_in_next_to_trusted_cas() {
     assert_eq!(reply, vec![auth::SSH_MSG_USERAUTH_SUCCESS]);
 }
 
+// ---- ADR-0100 to ADR-0102: composite user keys ----
+
+/// A `publickey` request for the composite key with each field given:
+/// what no stock client sends (ADR-0062 §1).
+fn composite_request(algorithm: &[u8], blob: &[u8], signature: Option<(&[u8], &[u8])>) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.put_byte(auth::SSH_MSG_USERAUTH_REQUEST);
+    w.put_string(b"testuser");
+    w.put_string(b"ssh-connection");
+    w.put_string(b"publickey");
+    w.put_boolean(signature.is_some());
+    w.put_string(algorithm);
+    w.put_string(blob);
+    if let Some((name, raw)) = signature {
+        let mut sig = Writer::new();
+        sig.put_string(name);
+        sig.put_string(raw);
+        w.put_string(&sig.into_bytes());
+    }
+    w.into_bytes()
+}
+
+fn assert_protocol_error(reply: &[u8]) {
+    let mut r = Reader::new(reply);
+    assert_eq!(r.byte().unwrap(), kex::SSH_MSG_DISCONNECT);
+    assert_eq!(r.uint32().unwrap(), 2, "SSH_DISCONNECT_PROTOCOL_ERROR");
+}
+
+#[tokio::test]
+async fn a_composite_key_probes_then_signs_in() {
+    let key = composite_user_key();
+    let blob = key.public_key_blob();
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+    let pk_ok = userauth_reply(addr, &host_key, |_| {
+        probe_auth_request_for(b"ssh-mldsa44-ed25519", &blob)
+    })
+    .await;
+    let mut r = Reader::new(&pk_ok);
+    assert_eq!(r.byte().unwrap(), auth::SSH_MSG_USERAUTH_PK_OK);
+    assert_eq!(r.string(64).unwrap(), b"ssh-mldsa44-ed25519");
+    assert_eq!(r.string(2048).unwrap(), blob.as_slice());
+    let success = userauth_reply(addr, &host_key, |sid| {
+        signed_composite_request(&key, sid, b"ssh-mldsa44-ed25519", &blob)
+    })
+    .await;
+    assert_eq!(success, vec![auth::SSH_MSG_USERAUTH_SUCCESS]);
+}
+
+/// ADR-0100 §1, §2: a composite field over its exact length, or a
+/// signature named for another algorithm, ends the connection; a key
+/// blob one byte short matches no key, and a signature one byte short
+/// fails verification, each as a wrong key does.
+#[tokio::test]
+async fn composite_fields_are_checked_before_any_cryptographic_work() {
+    let key = composite_user_key();
+    let blob = key.public_key_blob();
+    let alg: &[u8] = b"ssh-mldsa44-ed25519";
+    let raw = [7u8; 2484];
+    let (addr, host_key) = start_server(Duration::from_secs(30)).await;
+
+    let long_blob = [blob.as_slice(), &[0]].concat();
+    let malformed = [
+        composite_request(alg, &long_blob, None),
+        composite_request(alg, &blob, Some((alg, &[7u8; 2485]))),
+        composite_request(alg, &blob, Some((b"ssh-ed25519", &[7u8; 64]))),
+        composite_request(b"ssh-ed25519", &blob, None),
+    ];
+    for request in malformed {
+        let reply = userauth_reply(addr, &host_key, |_| request.clone()).await;
+        assert_protocol_error(&reply);
+    }
+
+    let refused = [
+        composite_request(alg, &blob[..blob.len() - 1], None),
+        composite_request(alg, &blob, Some((alg, &raw[..2483]))),
+        composite_request(alg, &blob, Some((alg, &raw))),
+    ];
+    for request in refused {
+        let reply = userauth_reply(addr, &host_key, |_| request.clone()).await;
+        assert_eq!(reply, auth::build_failure_payload(false));
+    }
+}
+
+#[tokio::test]
+async fn a_composite_certificate_probes_then_signs_in() {
+    // ADR-0100 §4: `ssh-mldsa44-ed25519-cert`, signed by the composite
+    // key it certifies.
+    let cert_blob = composite_user_cert(&test_ca(), &[b"testuser"]);
+    let alg = cert::COMPOSITE_CERT_ALGORITHM.as_bytes();
+    let (addr, host_key) = start_server_with_ca(None).await;
+    let pk_ok = userauth_reply(addr, &host_key, |_| probe_auth_request_for(alg, &cert_blob)).await;
+    let mut r = Reader::new(&pk_ok);
+    assert_eq!(r.byte().unwrap(), auth::SSH_MSG_USERAUTH_PK_OK);
+    assert_eq!(r.string(64).unwrap(), alg);
+    let success = userauth_reply(addr, &host_key, |sid| {
+        signed_composite_request(&composite_user_key(), sid, alg, &cert_blob)
+    })
+    .await;
+    assert_eq!(success, vec![auth::SSH_MSG_USERAUTH_SUCCESS]);
+    // The Ed25519 certified key's signature does not stand in for it.
+    let wrong = userauth_reply(addr, &host_key, |sid| {
+        signed_auth_request_for(&cert_user_key(), sid, alg, &cert_blob)
+    })
+    .await;
+    assert_protocol_error(&wrong);
+}
+
+/// ADR-0102 §2: with the switch, `server-sig-algs` names the composite
+/// alone, an Ed25519 key or certificate is refused as an unsupported
+/// type, each spending one attempt, and the composite still signs in.
+#[tokio::test]
+async fn the_switch_refuses_ed25519_and_keeps_the_composite() {
+    let audited = AuthFailures::default();
+    let _subscriber = tracing::subscriber::set_default(audited.clone());
+    let (addr, host_key) = start_server_refusing_ed25519().await;
+    let mut stream = connect(addr).await;
+    let (mut client, _session_id, _server_id) = establish(
+        &mut stream,
+        &host_key,
+        OPENSSH_KEX_EXT_INFO,
+        "chacha20-poly1305@openssh.com",
+        "chacha20-poly1305@openssh.com",
+    )
+    .await;
+    let ext_info = client.read_sealed(&mut stream).await;
+    let mut r = Reader::new(&ext_info);
+    assert_eq!(r.byte().unwrap(), kex::SSH_MSG_EXT_INFO);
+    assert_eq!(r.uint32().unwrap(), 1);
+    assert_eq!(r.string(64).unwrap(), b"server-sig-algs");
+    assert_eq!(r.string(64).unwrap(), b"ssh-mldsa44-ed25519");
+
+    client
+        .write_sealed(&mut stream, &service_request_payload())
+        .await;
+    assert_eq!(client.read_sealed(&mut stream).await.first(), Some(&6));
+    let signing = SigningKey::from_bytes(&[77u8; 32]);
+    let key_blob = auth_test_blob(&signing.verifying_key());
+    let cert_blob = user_cert(&test_ca(), &[b"testuser"], u64::MAX, true);
+    for request in [
+        probe_auth_request(&key_blob),
+        probe_auth_request_for(cert::CERT_ALGORITHM.as_bytes(), &cert_blob),
+    ] {
+        client.write_sealed(&mut stream, &request).await;
+        let reply = client.read_sealed(&mut stream).await;
+        assert_eq!(reply, auth::build_failure_payload(false));
+    }
+    assert_eq!(*audited.0.lock().expect("capture"), [1, 2]);
+    let key = composite_user_key();
+    let success = userauth_reply(addr, &host_key, |sid| {
+        signed_composite_request(&key, sid, b"ssh-mldsa44-ed25519", &key.public_key_blob())
+    })
+    .await;
+    assert_eq!(success, vec![auth::SSH_MSG_USERAUTH_SUCCESS]);
+}
+
 /// Records the `failure_count` of every `auth.failed` audit event. The
 /// test runtime is single-threaded, so the spawned server's events reach
 /// the thread's default subscriber.
@@ -1066,7 +1227,7 @@ async fn exhaust_auth_attempts(signed: bool) {
         w.put_string(b"publickey");
         w.put_boolean(signed);
         w.put_string(b"ssh-ed25519");
-        w.put_string(&[0xe0u8; 12]); // unknown blob
+        w.put_string(&unlisted_key_blob());
         if signed {
             // RFC 8709 §6 nested encoding with wrong raw signature bytes.
             let mut sig_blob = Writer::new();

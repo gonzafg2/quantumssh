@@ -1,7 +1,7 @@
 # ADR 0104: The user-key window opens after `0.5.0`, and its implementation merges after that tag
 
-- **Status:** Proposed; §1 is superseded by [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §1 (RFC-0027): the implementation merges when it is ready, without waiting for `v0.5.0`. §2, §3 and §4 stand. The three Negative consequences that follow from §1 fall with it: that user authentication stays classical in `0.5.0`, that the window waits for the audit, and that the implementation waits on a moving `main`
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted; §1 is superseded by [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §1 (RFC-0027): the implementation merges when it is ready, without waiting for `v0.5.0`. §2, §3 and §4 stand. The three Negative consequences that follow from §1 fall with it: that user authentication stays classical in `0.5.0`, that the window waits for the audit, and that the implementation waits on a moving `main`
+- **Date:** 2026-12-20 (accepted with the implementing pull request; drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It answers the RFC's second, seventh and eighth unresolved questions, and records how its first was settled. The startup diagnostic of the RFC's guide is ADR-0100 §5's.

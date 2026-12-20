@@ -12,8 +12,13 @@ Sources:
     crates/quantumssh-core/tests/vectors/mlkem768x25519-sha256-openssh.txt
     (scripts/capture-openssh-kex-vector.sh). The composite key is the
     fixture CA of the user_certificate target.
-  * The Ed25519 public key of RFC 8032 §7.1 TEST 1, the fixture
+  * The Ed25519 public key of RFC 8032 §7.1 TEST 1, a fixture
     authorized key of the userauth_request target.
+  * The ML-DSA-44 public key of ACVP keyGen test case 1, from
+    crates/quantumssh-core/tests/vectors/ml-dsa-44-acvp.txt, followed by
+    the Ed25519 public key of RFC 8032 §7.1 TEST 2: the composite
+    fixture authorized key of the userauth_request target, and the
+    certified key of the composite certificate seeds (ADR-0100 §8).
   * Everything else is built here from the SSH wire grammar (RFC 4251
     §5, RFC 4253 §6, RFC 4252 §7, RFC 4254 §8, draft-ietf-sshm-cert,
     draft-ietf-secsh-filexfer-02), as the integration tests' encoders in
@@ -28,11 +33,16 @@ import struct
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VECTOR = ROOT / "crates/quantumssh-core/tests/vectors/mlkem768x25519-sha256-openssh.txt"
+MLDSA_VECTOR = ROOT / "crates/quantumssh-core/tests/vectors/ml-dsa-44-acvp.txt"
 FUZZ = ROOT / "fuzz"
 
 # RFC 8032 §7.1, TEST 1: the public key.
 ED25519_PUBLIC = bytes.fromhex(
     "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+)
+# RFC 8032 §7.1, TEST 2: the public key.
+ED25519_PUBLIC_2 = bytes.fromhex(
+    "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
 )
 
 SSH_MSG_SERVICE_REQUEST = 5
@@ -50,6 +60,8 @@ SSH_MSG_CHANNEL_REQUEST = 98
 
 CERT_ALGORITHM = b"ssh-ed25519-cert-v01@openssh.com"
 COMPOSITE_ALGORITHM = b"ssh-mldsa44-ed25519"
+COMPOSITE_CERT_ALGORITHM = b"ssh-mldsa44-ed25519-cert"
+COMPOSITE_PUBLIC_LEN = 1312 + 32
 COMPOSITE_SIGNATURE_LEN = 2420 + 64
 
 
@@ -86,6 +98,16 @@ def read_vector():
     return fields
 
 
+def acvp_mldsa44_public_key():
+    """The public key of the first keyGen test case."""
+    for line in MLDSA_VECTOR.read_text().splitlines():
+        if line.startswith("pk = "):
+            pk = bytes.fromhex(line[len("pk = "):])
+            assert len(pk) == 1312
+            return pk
+    raise SystemExit("no keyGen public key in " + str(MLDSA_VECTOR))
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -94,11 +116,20 @@ def write(path, data):
 def main():
     v = read_vector()
     ed25519_blob = string(b"ssh-ed25519") + string(ED25519_PUBLIC)
+    composite_public = acvp_mldsa44_public_key() + ED25519_PUBLIC_2
+    assert len(composite_public) == COMPOSITE_PUBLIC_LEN
+    composite_blob = string(COMPOSITE_ALGORITHM) + string(composite_public)
     ca_blob = v["host_key_blob"]
 
     write(
         FUZZ / "fixtures/authorized_keys",
-        b"ssh-ed25519 " + base64.b64encode(ed25519_blob) + b" fuzz\n",
+        b"ssh-ed25519 "
+        + base64.b64encode(ed25519_blob)
+        + b" fuzz\n"
+        + COMPOSITE_ALGORITHM
+        + b" "
+        + base64.b64encode(composite_blob)
+        + b" fuzz-composite\n",
     )
     write(
         FUZZ / "fixtures/trusted_user_ca_keys",
@@ -163,13 +194,52 @@ def main():
     write(seeds / "userauth_request/password", userauth(b"password", boolean(False) + string(b"x")))
     write(seeds / "userauth_request/other_user", userauth(b"publickey", probe, user=b"bob"))
 
+    # ADR-0100 §8: the composite key, probed and signed, and each of its
+    # fields one byte off its exact length. A signature of the right
+    # length that does not verify, as for Ed25519.
+    def composite_request(algorithm, blob, raw_signature=None, signature_name=COMPOSITE_ALGORITHM):
+        tail = boolean(raw_signature is not None) + string(algorithm) + string(blob)
+        if raw_signature is not None:
+            tail += string(string(signature_name) + string(raw_signature))
+        return userauth(b"publickey", tail)
+
+    zero_signature = bytes(COMPOSITE_SIGNATURE_LEN)
+    write(
+        seeds / "userauth_request/composite-probe",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob),
+    )
+    write(
+        seeds / "userauth_request/composite-signed",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob, zero_signature),
+    )
+    write(
+        seeds / "userauth_request/composite-blob-short",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob[:-1]),
+    )
+    write(
+        seeds / "userauth_request/composite-blob-long",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob + b"\x00"),
+    )
+    write(
+        seeds / "userauth_request/composite-signature-short",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob, zero_signature[:-1]),
+    )
+    write(
+        seeds / "userauth_request/composite-signature-long",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob, zero_signature + b"\x00"),
+    )
+    write(
+        seeds / "userauth_request/composite-signature-name",
+        composite_request(COMPOSITE_ALGORITHM, composite_blob, bytes(64), b"ssh-ed25519"),
+    )
+
     # A structurally valid user certificate from the fixture CA, with a
     # signature of the right length that does not verify.
-    def certificate(*extensions):
+    def certificate(*extensions, cert_type=CERT_ALGORITHM, key=ED25519_PUBLIC):
         return (
-            string(CERT_ALGORITHM)
+            string(cert_type)
             + string(bytes(range(32)))  # nonce
-            + string(ED25519_PUBLIC)
+            + string(key)
             + u64(1)  # serial
             + u32(1)  # user certificate
             + string(b"fuzz-key-id")
@@ -191,6 +261,24 @@ def main():
     )
     write(seeds / "user_certificate/repeated-extension", certificate(b"permit-pty", b"permit-pty"))
     write(seeds / "user_certificate/unnamed-extension", certificate(b"", b"permit-pty"))
+    # ADR-0100 §4: a composite certified key, and its key one byte off
+    # its exact length.
+    def composite_certificate(key):
+        return certificate(b"permit-pty", cert_type=COMPOSITE_CERT_ALGORITHM, key=key)
+
+    write(seeds / "user_certificate/composite-key", composite_certificate(composite_public))
+    write(
+        seeds / "user_certificate/composite-key-short",
+        composite_certificate(composite_public[:-1]),
+    )
+    write(
+        seeds / "user_certificate/composite-key-long",
+        composite_certificate(composite_public + b"\x00"),
+    )
+    write(
+        seeds / "userauth_request/composite-certificate",
+        composite_request(COMPOSITE_CERT_ALGORITHM, composite_certificate(composite_public)),
+    )
 
     # SFTP: framed packets (uint32 length, then the packet).
     def sftp(packet):

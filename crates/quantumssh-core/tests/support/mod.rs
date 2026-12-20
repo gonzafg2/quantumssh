@@ -44,7 +44,7 @@ pub const HOST_KEY_SEEDS: [u8; 64] = [11u8; 64];
 //
 // Written out again on the client side from `ml-dsa` and
 // `ed25519-dalek`, so the server's encoding is checked against a second
-// construction of `draft-ietf-sshm-composite-sigs-00`, not against
+// construction of `draft-ietf-sshm-composite-sigs-01`, not against
 // itself.
 
 const COMPOSITE: &[u8] = b"ssh-mldsa44-ed25519";
@@ -236,7 +236,7 @@ pub async fn start_server_accounts(
         let path = temp_file("account", &lines);
         keys.insert(
             (*name).to_string(),
-            AuthorizedKeys::load_account(&path).expect("load account keys"),
+            AuthorizedKeys::load_account(&path, false).expect("load account keys"),
         );
     }
     let budget = Duration::from_secs(30);
@@ -250,6 +250,7 @@ pub async fn start_server_accounts(
             service_uid,
         })),
         trusted_user_ca_keys: None,
+        refuse_ed25519_user_keys: false,
         rekey: RekeyThresholds::bsi_defaults(budget),
         limits: Limits::default(),
         helper: None,
@@ -330,6 +331,22 @@ pub async fn start_server_with_ca(
     (addr, host_key)
 }
 
+/// A server with `auth.refuse_ed25519_user_keys` set (ADR-0102), whose
+/// `authorized_keys` lists [`composite_user_key`] alone.
+pub async fn start_server_refusing_ed25519() -> (SocketAddr, Arc<HostKey>) {
+    let budget = Duration::from_secs(30);
+    let (addr, host_key, _tx, _serve) = start_server_with(
+        budget,
+        RekeyThresholds::bsi_defaults(budget),
+        Limits::default(),
+        None,
+        None,
+        true,
+    )
+    .await;
+    (addr, host_key)
+}
+
 pub async fn start_server_configured(
     handshake_timeout: Duration,
     rekey: RekeyThresholds,
@@ -342,18 +359,56 @@ pub async fn start_server_configured(
     broadcast::Sender<tokio::time::Instant>,
     tokio::task::JoinHandle<std::io::Result<()>>,
 ) {
+    start_server_with(
+        handshake_timeout,
+        rekey,
+        limits,
+        helper,
+        trusted_user_ca_keys,
+        false,
+    )
+    .await
+}
+
+async fn start_server_with(
+    handshake_timeout: Duration,
+    rekey: RekeyThresholds,
+    limits: Limits,
+    helper: Option<std::path::PathBuf>,
+    trusted_user_ca_keys: Option<Arc<TrustedUserCaKeys>>,
+    refuse_ed25519_user_keys: bool,
+) -> (
+    SocketAddr,
+    Arc<HostKey>,
+    broadcast::Sender<tokio::time::Instant>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+) {
     let host_key = Arc::new(HostKey::from_seeds(&HOST_KEY_SEEDS));
-    // Create a temp authorized_keys with the test key so the server
-    // can start (authorized_keys is mandatory). Use a well-known seed.
-    let auth_signing = SigningKey::from_bytes(&[77u8; 32]);
-    let ak_path = temp_authorized_keys(&auth_signing);
-    let authorized_keys = Arc::new(AuthorizedKeys::load(&ak_path).expect("load test ak"));
+    // Create a temp authorized_keys with the test keys so the server
+    // can start (authorized_keys is mandatory). Use well-known seeds:
+    // the Ed25519 key, unless the switch refuses it, and the composite.
+    let mut lines = String::new();
+    if !refuse_ed25519_user_keys {
+        let blob = auth_test_blob(&SigningKey::from_bytes(&[77u8; 32]).verifying_key());
+        lines.push_str("ssh-ed25519 ");
+        lines.push_str(&quantumssh_core::host_key::base64_encode_nopad(&blob));
+        lines.push_str(" test-key\n");
+    }
+    lines.push_str("ssh-mldsa44-ed25519 ");
+    lines.push_str(&quantumssh_core::host_key::base64_encode_nopad(
+        &composite_user_key().public_key_blob(),
+    ));
+    lines.push_str(" test-composite-key\n");
+    let ak_path = temp_file("ak", &lines);
+    let authorized_keys =
+        Arc::new(AuthorizedKeys::load(&ak_path, refuse_ed25519_user_keys).expect("load test ak"));
     let config = Config {
         listen: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
         handshake_timeout,
         host_key: Arc::clone(&host_key),
         credentials: auth::Credentials::Service(authorized_keys),
         trusted_user_ca_keys,
+        refuse_ed25519_user_keys,
         rekey,
         limits,
         helper,
@@ -727,6 +782,36 @@ pub fn signed_auth_request_as(
     full.into_bytes()
 }
 
+/// The composite user key the default test server lists (ADR-0100).
+pub fn composite_user_key() -> CompositeKey {
+    CompositeKey::from_seeds(&[94u8; 64])
+}
+
+/// A `publickey` request for `algorithm` and `key_blob` under
+/// `testuser`, signed by the composite `signing`: a bare composite key,
+/// or a composite certificate for it.
+pub fn signed_composite_request(
+    signing: &CompositeKey,
+    session_id: &[u8; 32],
+    algorithm: &[u8],
+    key_blob: &[u8],
+) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.put_byte(auth::SSH_MSG_USERAUTH_REQUEST);
+    w.put_string(b"testuser");
+    w.put_string(b"ssh-connection");
+    w.put_string(b"publickey");
+    w.put_boolean(true);
+    w.put_string(algorithm);
+    w.put_string(key_blob);
+    let payload_without_sig = w.into_bytes();
+    let signature = signing.sign(&auth::auth_signed_data(session_id, &payload_without_sig));
+    let mut full = Writer::new();
+    full.put_bytes(&payload_without_sig);
+    full.put_string(&signature);
+    full.into_bytes()
+}
+
 /// Builds a `SSH_MSG_USERAUTH_REQUEST` with `signature_present = false`.
 pub fn probe_auth_request(key_blob: &[u8]) -> Vec<u8> {
     probe_auth_request_for(b"ssh-ed25519", key_blob)
@@ -778,6 +863,37 @@ pub fn user_cert(
     valid_before: u64,
     permit_pty: bool,
 ) -> Vec<u8> {
+    user_cert_of(
+        ca,
+        cert::CERT_ALGORITHM.as_bytes(),
+        cert_user_key().verifying_key().as_bytes(),
+        principals,
+        valid_before,
+        permit_pty,
+    )
+}
+
+/// [`user_cert`] for [`composite_user_key`]: `ssh-mldsa44-ed25519-cert`
+/// (ADR-0100 §4).
+pub fn composite_user_cert(ca: &CompositeKey, principals: &[&[u8]]) -> Vec<u8> {
+    user_cert_of(
+        ca,
+        cert::COMPOSITE_CERT_ALGORITHM.as_bytes(),
+        &composite_user_key().public_key(),
+        principals,
+        u64::MAX,
+        true,
+    )
+}
+
+fn user_cert_of(
+    ca: &CompositeKey,
+    cert_type: &[u8],
+    certified_key: &[u8],
+    principals: &[&[u8]],
+    valid_before: u64,
+    permit_pty: bool,
+) -> Vec<u8> {
     let mut names = Writer::new();
     for p in principals {
         names.put_string(p);
@@ -788,9 +904,9 @@ pub fn user_cert(
         extensions.put_string(b"");
     }
     let mut w = Writer::new();
-    w.put_string(cert::CERT_ALGORITHM.as_bytes());
+    w.put_string(cert_type);
     w.put_string(&[0x42; 32]);
-    w.put_string(cert_user_key().verifying_key().as_bytes());
+    w.put_string(certified_key);
     w.put_uint64(7);
     w.put_uint32(1);
     w.put_string(b"testuser@ci");
