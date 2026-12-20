@@ -7,6 +7,9 @@ Both stages of the Phase 3 security audit work from this document:
 It implements [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md)
 §1, with the frozen commit and the severity scale of
 [ADR-0084](../adr/0084-freeze-the-ai-assisted-review-at-v0.4.0-and-publish-it-under-docs-audits.md).
+Each later pass of stage 1 gets its commit here, before its first run
+([ADR-0110](../adr/0110-a-pass-of-stage-1-reviews-the-areas-changed-since-the-last-pass.md)
+§1).
 
 Stage 1 sends this document, whole, to every run, with the prompt in
 [`ai-review/prompt.md`](ai-review/prompt.md)
@@ -16,13 +19,29 @@ Stage 1 sends this document, whole, to every run, with the prompt in
 
 | Stage | Tag | Commit |
 |---|---|---|
-| 1, the AI-assisted review | `v0.4.0` | `69bdcc75db128e576638cbc278e67930a1b7dddd` |
+| 1, the AI-assisted review: pass 1 | `v0.4.0` | `69bdcc75db128e576638cbc278e67930a1b7dddd` |
+| 1, the AI-assisted review: pass 2 | None: `main` after [#429](https://github.com/gonzafg2/quantumssh/pull/429) | `532e43eef34b6ba300e95b3b75577e43be6122fc` |
 | 2, the independent audit | `v0.4.4` ([ADR-0099](../adr/0099-freeze-v0.4.4-for-the-independent-audit.md)) | `1dcfb46408fc310806f2b8a94d2c37f651a5de4e` |
 
-Every path below is at the stage's commit. Each area gives its line
-count at both commits, inline tests included. Area 6 has two files that
-`v0.4.0` does not. No other file in scope was added, moved or removed
-between the two commits.
+Every path below is at the commit of its stage or pass. Each area gives
+its line count at the three commits, inline tests included. Area 6 has
+two files that `v0.4.0` does not. No other file in scope was added,
+moved or removed between `v0.4.0` and pass 2's commit.
+
+## What pass 2 reviews
+
+Pass 2 reviews all six areas (ADR-0110 §2):
+- **Its feature work** is post-quantum user keys:
+  [RFC-0025](../rfcs/0025-post-quantum-user-keys.md), implemented by
+  ADR-0100 to ADR-0103 in #429. It changes the code of areas 1, 2, 3
+  and 5, and one line of an inline test in area 4. It adds no file.
+  Areas 1, 2, 3 and 5 list the decisions it adds, "at pass 2".
+- **The fixes** released in `0.4.2`, `0.4.3` and `0.4.4` changed files
+  in all six areas, and no pass has read them.
+
+A run reviews its area whole, fixes and feature work alike
+([RFC-0027](../rfcs/0027-feature-work-merges-before-the-independent-audit.md)
+§2).
 
 ## The areas, in priority order
 
@@ -37,8 +56,8 @@ do not name is still a finding.
 
 ### 1. The pre-authentication path
 
-- **Code** (5,956 lines at `v0.4.0`, 6,323 at `v0.4.4`), in
-  `crates/quantumssh-core/src/`:
+- **Code** (5,956 lines at `v0.4.0`, 6,323 at `v0.4.4`, 6,332 at
+  pass 2), in `crates/quantumssh-core/src/`:
   - `wire.rs`, the version exchange and the binary packet layer;
   - `kex.rs`, the hybrid key exchange `mlkem768x25519-sha256`, with
     strict-kex;
@@ -53,7 +72,14 @@ do not name is still a finding.
   - ADR-0026, re-keying;
   - ADR-0061 and ADR-0075, the stack wipes;
   - RFC-0003, the type-state transport;
-  - RFC-0012 and ADR-0047, the composite host key.
+  - RFC-0012 and ADR-0047, the composite host key;
+  - at pass 2:
+    - ADR-0100 §3, `composite.rs` verifies composite user keys'
+      signatures too;
+    - ADR-0100 §6 and ADR-0102, the `server-sig-algs` that
+      `transport.rs` sends;
+    - ADR-0103, the `user_key_algorithm` that `transport.rs` logs on
+      `auth.succeeded`.
 - **Questions:**
   - Is every length or count read from the peer bounded before it sizes
     an allocation or a loop?
@@ -70,12 +96,20 @@ do not name is still a finding.
 
 ### 2. Authentication
 
-- **Code** (2,154 lines at `v0.4.0`, 2,410 at `v0.4.4`): `auth.rs`
-  and `cert.rs`, in `crates/quantumssh-core/src/`.
-- **Threat model:** §2.2, §5.3, §6.3.
+- **Code** (2,154 lines at `v0.4.0`, 2,410 at `v0.4.4`, 3,475 at
+  pass 2): `auth.rs` and `cert.rs`, in `crates/quantumssh-core/src/`.
+- **Threat model:** §2.2, §5.3, §6.3; at pass 2, also §6.1, which
+  states the composite user key.
 - **Decisions:** ADR-0040, `authorized_keys` options; RFC-0008 with
   ADR-0050 and ADR-0051, user certificates; since `v0.4.0`, ADR-0097,
-  the order of a certificate's options and extensions.
+  the order of a certificate's options and extensions; at pass 2,
+  RFC-0025 with:
+  - ADR-0100, `ssh-mldsa44-ed25519` user keys, bare and certified, and
+    the rules for a `publickey` request;
+  - ADR-0101, no component key shared by two loaded keys, and no key
+    in two roles;
+  - ADR-0102, `[auth] refuse_ed25519_user_keys`;
+  - ADR-0103, the key's algorithm on `auth.succeeded`.
 - **Questions:**
   - Does a signature bind the session identifier, the user name, the
     service and the key, as RFC 4252 requires?
@@ -87,7 +121,8 @@ do not name is still a finding.
 
 ### 3. The account-mode privilege boundary
 
-- **Code** (3,121 lines at `v0.4.0`, 3,246 at `v0.4.4`):
+- **Code** (3,121 lines at `v0.4.0`, 3,246 at `v0.4.4`, 3,259 at
+  pass 2):
   - `launcher/` (`mod.rs`, `client.rs`, `runtime.rs`), the root
     launcher and its protocol;
   - `session_helper.rs` and `account.rs`, the identity change and its
@@ -101,7 +136,9 @@ do not name is still a finding.
   since `v0.4.0`:
   - ADR-0090, the launcher's reaps;
   - ADR-0092, StrictModes;
-  - RFC-0024 with ADR-0094, the network server's session keyring.
+  - RFC-0024 with ADR-0094, the network server's session keyring;
+  - at pass 2, ADR-0100 §5, ADR-0101 and ADR-0102, which govern how
+    `account_mode.rs` loads each account's key file.
 - **Questions:**
   - Who can reach the launcher, and can a request it accepts name an
     account the configuration does not list?
@@ -117,8 +154,8 @@ do not name is still a finding.
 
 ### 4. The session layer
 
-- **Code** (5,694 lines at `v0.4.0`, 5,947 at `v0.4.4`), in
-  `crates/quantumssh-core/src/`:
+- **Code** (5,694 lines at `v0.4.0`, 5,947 at `v0.4.4`, 5,948 at
+  pass 2), in `crates/quantumssh-core/src/`:
   - `channel.rs`, channels and their windows;
   - `exec.rs`;
   - `pty.rs`;
@@ -141,7 +178,8 @@ do not name is still a finding.
 
 ### 5. The rest of the server
 
-- **Code** (4,419 lines at `v0.4.0`, 4,857 at `v0.4.4`):
+- **Code** (4,419 lines at `v0.4.0`, 4,857 at `v0.4.4`, 4,968 at
+  pass 2):
   - `admission.rs`, `server.rs` and `lib.rs`, in
     `crates/quantumssh-core/src/`;
   - `main.rs`, `config.rs`, `keygen.rs`, `log_fields.rs`,
@@ -157,7 +195,13 @@ do not name is still a finding.
   - since `v0.4.0`:
     - ADR-0091 and ADR-0095, the files `keygen` and the server refuse;
     - ADR-0092, StrictModes;
-    - ADR-0093, how the host key is read.
+    - ADR-0093, how the host key is read;
+  - at pass 2:
+    - ADR-0101, the check `main.rs` runs at startup over the host key,
+      the CAs and the user key files;
+    - ADR-0102, the configuration key `[auth] refuse_ed25519_user_keys`;
+    - ADR-0100 §5, the diagnostic for a key file that still holds
+      `ssh-ed25519` keys.
 - **Questions:**
   - Does an invalid or missing configuration value fail closed?
   - Do admission limits hold against a single peer that opens
@@ -169,7 +213,8 @@ do not name is still a finding.
 
 ### 6. Release integrity
 
-- **Code** (1,168 lines at `v0.4.0`, 1,343 at `v0.4.4`):
+- **Code** (1,168 lines at `v0.4.0`, 1,343 at `v0.4.4`, 1,343 at
+  pass 2):
   - `.github/workflows/release.yml`;
   - `scripts/release/` (`build.sh`, `check-binary.sh`, `package.sh`,
     `pinned-signature-check.sh`, and at `v0.4.4` also
