@@ -81,6 +81,10 @@ lead, who authorizes each merge, checks the first.
 - A change to ADR-0035 §2 (the features), §3 (the signing mode) or §4
   (key derivation and verification), or a change of crate.
 
+Dependabot does not propose a release outside `0.1.x`:
+`.github/dependabot.yml` ignores minor and major updates of `ml-dsa`,
+as it does for `tokio` under ADR-0022.
+
 ### 4. The first move
 
 #421 moves the pin to `0.1.3`, under §2.
@@ -107,11 +111,15 @@ lead, who authorizes each merge, checks the first.
   update included, without §2's statement. The vectors, the
   stack-residue tests and the conformance suite still run on that pull
   request.
+- Dependabot no longer reports an `ml-dsa` release outside `0.1.x`. A
+  RustSec advisory against the pinned release still fails `cargo deny`
+  on every pull request and the weekly `cargo audit`.
 
 ### Neutral
 
-- `.github/dependabot.yml` does not change. It already proposes
-  patch updates of `ml-dsa`, grouped with the others.
+- `.github/dependabot.yml` keeps proposing patch updates of `ml-dsa`,
+  grouped with the others, and now ignores its minor and major ones
+  (§3).
 - A move is a dependency update. RFC-0027 does not count it as
   feature work, so it can merge during a pass and during the freeze.
 - The primitive crates are outside the audit's scope
