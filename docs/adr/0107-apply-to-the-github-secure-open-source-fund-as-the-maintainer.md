@@ -5,7 +5,7 @@
 - **Deciders:** Project lead
 - **Related:**
   - Sits next to [RFC-0023](../rfcs/0023-the-phase-3-security-audit.md) §4 and [ADR-0085](0085-apply-for-the-audit-where-the-funder-contracts-the-auditor.md), which choose where to apply for stage 2's audit. It changes neither. It follows ADR-0085 §2 on who receives money.
-  - The governance the program asks for: `GOVERNANCE.md`, which RFC-0026 amends ([#406](https://github.com/gonzafg2/quantumssh/pull/406), in its comment period).
+  - The governance the program asks for: `GOVERNANCE.md`, as [RFC-0026](../rfcs/0026-the-project-lead-decides-until-the-transition-not-until-phase-2-ends.md) amended it (accepted 2026-12-09, [#406](https://github.com/gonzafg2/quantumssh/pull/406)).
   - Roadmap: [#248](https://github.com/gonzafg2/quantumssh/issues/248).
 
 ## Context
@@ -139,6 +139,6 @@ project is far from that.
 
 - Decision source: the search for funders of 2026-12-07; the program's
   page and GitHub's list of Sponsors regions, as cited above.
-- Related ADRs: ADR-0085, ADR-0104, ADR-0106.
-- Related RFCs: RFC-0023, RFC-0025; RFC-0026 is in its comment period
+- Related ADRs: ADR-0085, ADR-0104, ADR-0106, ADR-0108.
+- Related RFCs: RFC-0023, RFC-0025; RFC-0026, accepted on 2026-12-09
   ([#406](https://github.com/gonzafg2/quantumssh/pull/406)).
