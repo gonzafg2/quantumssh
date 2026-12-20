@@ -28,6 +28,13 @@ updates:
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
+      # ADR-0109 lets a reviewed pull request move ml-dsa's exact pin
+      # within 0.1.x; a release outside it, 0.2.0 included, is an ADR
+      # decision, not a bot update.
+      - dependency-name: ml-dsa
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
       # Major bumps of the RFC-0003 curve/signature primitives are
       # coordinated, ADR-recorded decisions (both dalek crates must
       # move to the same curve25519-dalek line together).
