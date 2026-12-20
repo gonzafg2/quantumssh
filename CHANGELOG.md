@@ -18,7 +18,8 @@ which dates the publication.
   `authorized_keys` or an account's key file, and in an
   `ssh-mldsa44-ed25519-cert` certificate
   ([RFC-0025](docs/rfcs/0025-post-quantum-user-keys.md),
-  [ADR-0100](docs/adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md)).
+  [ADR-0100](docs/adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md),
+  #429).
   - A signature is valid only when its ML-DSA-44 and its Ed25519 halves
     both verify, as the host key's are. `server-sig-algs` is
     `ssh-mldsa44-ed25519,ssh-ed25519`.

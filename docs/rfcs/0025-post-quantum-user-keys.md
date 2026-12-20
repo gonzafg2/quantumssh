@@ -4,7 +4,7 @@
 - **Authors:** Gonzalo Fleming Garrido
 - **Created:** 2026-12-05
 - **Roadmap issue:** [#380](https://github.com/gonzafg2/quantumssh/issues/380), which tracks this decision. Phase 3 ([#248](https://github.com/gonzafg2/quantumssh/issues/248)) has no item for it; §5 proposes where it goes.
-- **Implementation PR:** TBD. Nothing is implemented until this RFC is accepted.
+- **Implementation PR:** [#429](https://github.com/gonzafg2/quantumssh/pull/429); the implementing ADRs are ADR-0100 to ADR-0104
 
 > **Post-acceptance errata** (per [ADR-0052](../adr/0052-permit-annotated-errata-in-rfcs.md)):
 >

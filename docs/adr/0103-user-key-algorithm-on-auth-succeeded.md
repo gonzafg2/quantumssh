@@ -1,7 +1,7 @@
 # ADR 0103: `auth.succeeded` records the user key's algorithm in `user_key_algorithm`
 
 - **Status:** Accepted
-- **Date:** 2026-12-20 (accepted with the implementing pull request; drafted 2026-12-07)
+- **Date:** 2026-12-20 (accepted with the implementing pull request [#429](https://github.com/gonzafg2/quantumssh/pull/429); drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It answers the RFC's fourth unresolved question.
