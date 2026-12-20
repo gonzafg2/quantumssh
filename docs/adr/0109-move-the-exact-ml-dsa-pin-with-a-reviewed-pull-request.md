@@ -52,7 +52,7 @@ the pin through a reviewed pull request, without an ADR.
 ### 1. The pin
 
 - `ml-dsa` stays an `=` requirement in the workspace `Cargo.toml`, so
-  `cargo update` never moves the signer on its own.
+  `cargo update` never moves the `ml-dsa` crate on its own.
 - The pinned release is a stable `0.1.x`, no older than `0.1.2`, the
   first that contains RustCrypto/signatures#1386. ADR-0035 §1's reason
   for that floor stands.
@@ -91,8 +91,8 @@ lead, who authorizes each merge, checks the first.
 
 - A patch release of `ml-dsa`, a security fix included, reaches `main`
   through one reviewed pull request, not through an ADR each time.
-- The exact pin stays: nothing moves the signer unless a pull request
-  says so.
+- The exact pin stays: nothing moves the `ml-dsa` crate unless a pull
+  request says so.
 
 ### Negative
 
@@ -100,6 +100,13 @@ lead, who authorizes each merge, checks the first.
   changelog does not name, and the vectors, the stack-residue tests
   and the conformance suite do not catch, can pass. An ADR for each
   release would read the same changelog and rely on the same checks.
+- The pin covers the `ml-dsa` crate, not its dependencies.
+  `module-lattice`, which carries part of its arithmetic, is not
+  pinned: `ml-dsa` and `ml-kem` require it with a caret requirement,
+  as they did under ADR-0035. It moves with the lockfile, an `ml-kem`
+  update included, without §2's statement. The vectors, the
+  stack-residue tests and the conformance suite still run on that pull
+  request.
 
 ### Neutral
 
@@ -120,7 +127,7 @@ would need an ADR. `0.1.3` came out 39 days after `0.1.2`.
 
 ### Alternative 2: a caret requirement, `0.1.2`
 
-Not chosen. `cargo update` could then move the signer inside any pull
+Not chosen. `cargo update` could then move `ml-dsa` inside any pull
 request that refreshes the lockfile, without anyone deciding it.
 
 ### Alternative 3: keep `0.1.2`, and have Dependabot ignore `ml-dsa`
@@ -129,6 +136,14 @@ Not chosen. The project would not hear of a release that fixes its
 targets. And newer `ml-kem` releases require a newer `module-lattice`,
 which `ml-dsa` shares: `ml-dsa` `0.1.2` would run on a
 `module-lattice` it was not released with, while the pin stayed put.
+
+### Alternative 4: also pin `module-lattice` exactly
+
+Not chosen. It is not a direct dependency, so pinning it means listing
+it in the workspace `Cargo.toml` only to constrain it. And `ml-kem`
+shares it: each `ml-kem` release that raises its floor would wait for
+a pull request that moves the second pin, while ADR-0019 lets `ml-kem`
+itself move with a caret requirement.
 
 ## Links
 
