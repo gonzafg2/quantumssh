@@ -14,7 +14,8 @@ use std::alloc::System;
 static ALLOCATOR: Cap<System> = Cap::new(System, 64 * 1024 * 1024);
 
 /// The `userauth_request` target's `authorized_keys`: the Ed25519 public
-/// key of RFC 8032 §7.1 TEST 1.
+/// key of RFC 8032 §7.1 TEST 1, and a composite key of ACVP's ML-DSA-44
+/// keyGen test case 1 and RFC 8032 §7.1 TEST 2's Ed25519 key.
 pub const AUTHORIZED_KEYS: &str = include_str!("../fixtures/authorized_keys");
 
 /// The `user_certificate` target's `trusted_user_ca_keys`: the composite

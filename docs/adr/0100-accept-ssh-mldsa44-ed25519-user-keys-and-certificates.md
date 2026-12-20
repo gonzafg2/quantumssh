@@ -1,7 +1,7 @@
 # ADR 0100: Accept `ssh-mldsa44-ed25519` user keys, bare and certified
 
-- **Status:** Proposed; how the Consequences' sentence on ADR-0104's sequencing reads after RFC-0027 is in [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §3
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted; how the Consequences' sentence on ADR-0104's sequencing reads after RFC-0027 is in [ADR-0108](0108-post-quantum-user-keys-merge-before-0.5.0-and-the-applications-name-the-latest-release.md) §3
+- **Date:** 2026-12-20 (accepted with the implementing pull request [#429](https://github.com/gonzafg2/quantumssh/pull/429); drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). Its other decisions are [ADR-0101](0101-refuse-to-start-when-two-loaded-keys-share-a-component-key.md), shared component keys; [ADR-0102](0102-the-auth-refuse-ed25519-user-keys-switch.md), the switch; [ADR-0103](0103-user-key-algorithm-on-auth-succeeded.md), the audit field; and [ADR-0104](0104-the-user-key-window-opens-after-0.5.0.md), the window and when this merges.

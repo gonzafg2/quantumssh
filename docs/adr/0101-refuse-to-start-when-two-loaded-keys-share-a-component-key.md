@@ -1,7 +1,7 @@
 # ADR 0101: Refuse to start when two loaded keys share a component key
 
-- **Status:** Proposed
-- **Date:** TBD (date the ADR is accepted; drafted 2026-12-07)
+- **Status:** Accepted
+- **Date:** 2026-12-20 (accepted with the implementing pull request [#429](https://github.com/gonzafg2/quantumssh/pull/429); drafted 2026-12-07)
 - **Deciders:** Project lead
 - **Related:**
   - Implementing ADR of [RFC-0025](../rfcs/0025-post-quantum-user-keys.md) (Accepted 2026-12-06; [#380](https://github.com/gonzafg2/quantumssh/issues/380)). It answers RFC-0025's sixth unresolved question, and it widens §2's check to the rule of the draft's `-01`.

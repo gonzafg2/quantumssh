@@ -46,7 +46,7 @@ impl Userauth {
     #[must_use]
     pub fn new(authorized_keys: &str, session_id: [u8; 32]) -> Self {
         Self {
-            keys: AuthorizedKeys::parse(authorized_keys).expect("fixture authorized_keys"),
+            keys: AuthorizedKeys::parse(authorized_keys, false).expect("fixture authorized_keys"),
             session_id,
         }
     }
@@ -57,9 +57,11 @@ impl Userauth {
     /// RFC-0019 §2 ends the connection; the rest goes on. A request that
     /// names a key of the set is resolved, and a signed one goes on to
     /// signature verification. Certificates are left to
-    /// [`UserCertificate`], whose clock is fixed.
+    /// [`UserCertificate`], whose clock is fixed. The parser also runs
+    /// as `auth.refuse_ed25519_user_keys` sets it (ADR-0102).
     pub fn check(&self, payload: &[u8]) {
-        let Ok(request) = auth::parse_userauth_request(payload) else {
+        let _ = auth::parse_userauth_request(payload, true);
+        let Ok(request) = auth::parse_userauth_request(payload, false) else {
             return;
         };
         if !auth::same_user(Some(Self::BOUND_USER), request.user()) {
@@ -82,7 +84,7 @@ impl Userauth {
                 &self.session_id,
                 signed.data,
                 signed.signature,
-                &candidate.verifying_key,
+                &candidate.key,
             );
         }
     }

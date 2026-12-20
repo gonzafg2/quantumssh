@@ -1,9 +1,11 @@
 //! OpenSSH user certificates (ADR-0050): the `trusted_user_ca_keys`
 //! file and the checks a `publickey` request naming [`CERT_ALGORITHM`]
-//! passes in the userauth stage.
+//! or [`COMPOSITE_CERT_ALGORITHM`] passes in the userauth stage.
 //!
 //! The format is `draft-ietf-sshm-cert` §2.1, under OpenSSH's name
-//! `ssh-ed25519-cert-v01@openssh.com` for the draft's `ssh-ed25519-cert`.
+//! `ssh-ed25519-cert-v01@openssh.com` for the draft's `ssh-ed25519-cert`,
+//! and `ssh-mldsa44-ed25519-cert` for a composite certified key, whose
+//! only different field is the key (ADR-0100 §4).
 //! The blob is attacker-supplied and parsed before authentication
 //! (threat model §4.1): every length is bounded, nothing is allocated
 //! for it beyond the principal list (at most 256 entries), and [`verify`]
@@ -11,16 +13,21 @@
 
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 
 use ed25519_dalek::VerifyingKey;
 
-use crate::auth::{self, AuthError, KeyLine};
+use crate::auth::{self, AuthError, KeyLine, UserKey};
 use crate::wire::{Reader, Writer};
 use crate::{composite, host_key};
 
-/// The certificate key algorithm a `publickey` request may name
+/// The Ed25519 certificate key algorithm a `publickey` request may name
 /// (ADR-0050 §2).
 pub const CERT_ALGORITHM: &str = "ssh-ed25519-cert-v01@openssh.com";
+
+/// The composite certificate key algorithm, with no `-v01@openssh.com`
+/// suffix (ADR-0100 §4).
+pub const COMPOSITE_CERT_ALGORITHM: &str = "ssh-mldsa44-ed25519-cert";
 
 /// Bound on the certificate blob (ADR-0050 §5). A composite CA brings a
 /// certificate to about 4 KB.
@@ -75,9 +82,9 @@ impl TrustedUserCaKeys {
     pub(crate) fn parse(content: &str) -> Result<Self, AuthError> {
         auth::parse_key_lines(
             content,
+            &[(composite::ALGORITHM, composite::PUBLIC_LEN)],
             composite::ALGORITHM,
-            composite::PUBLIC_LEN,
-            |line, key_bytes| {
+            |line, _, key_bytes| {
                 composite::VerifyingKey::from_bytes(key_bytes).ok_or_else(|| {
                     AuthError::MalformedLine {
                         line,
@@ -87,6 +94,11 @@ impl TrustedUserCaKeys {
             },
         )
         .map(|keys| Self { keys })
+    }
+
+    /// Each CA key's blob and line, for ADR-0101's check.
+    pub(crate) fn lines(&self) -> impl Iterator<Item = (&[u8], usize)> {
+        self.keys.iter().map(|k| (k.blob.as_slice(), k.line))
     }
 }
 
@@ -109,10 +121,9 @@ pub(crate) struct CertIdentity {
 /// `Debug` shows the fingerprint, never the key (threat model §4.3).
 pub(crate) struct Certificate {
     /// The certified key, which signs the userauth request.
-    pub(crate) key: VerifyingKey,
-    /// The certified key's fingerprint, over its plain `ssh-ed25519`
-    /// blob as OpenSSH computes it: `authenticated_identity` (RFC-0014
-    /// §6).
+    pub(crate) key: UserKey,
+    /// The certified key's fingerprint, over its plain blob as OpenSSH
+    /// computes it: `authenticated_identity` (RFC-0014 §6, ADR-0100 §4).
     pub(crate) fingerprint: String,
     pub(crate) identity: CertIdentity,
     /// The certificate carries `permit-pty`.
@@ -133,7 +144,9 @@ impl fmt::Debug for Certificate {
 /// diagnostic record. The client learns none of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Refusal {
-    /// Check 1: the blob does not parse within its bounds.
+    /// Check 1: the blob does not parse within its bounds. Also a
+    /// composite certified key that `composite::VerifyingKey::from_bytes`
+    /// refuses once the CA signature has verified (ADR-0100 §4).
     Malformed,
     /// Check 2: the signature key is not a trusted CA.
     UntrustedCa,
@@ -189,6 +202,15 @@ pub(crate) fn verify(
     {
         return Err(Refusal::BadCaSignature);
     }
+    // Only now is a composite certified key decoded: decoding expands
+    // its ML-DSA matrix, cryptographic work on bytes the CA has now
+    // signed (ADR-0100 §4).
+    let key = match cert.key {
+        CertifiedKey::Ed25519(key) => UserKey::Ed25519(key),
+        CertifiedKey::Composite(bytes) => UserKey::Composite(Arc::new(
+            composite::VerifyingKey::from_bytes(bytes).ok_or(Refusal::Malformed)?,
+        )),
+    };
     if cert.role != ROLE_USER {
         return Err(Refusal::NotUserCertificate);
     }
@@ -206,10 +228,10 @@ pub(crate) fn verify(
         return Err(Refusal::CriticalOption);
     }
     let mut plain = Writer::new();
-    plain.put_string(auth::KEY_ALGORITHM.as_bytes());
-    plain.put_string(cert.key.as_bytes());
+    plain.put_string(key.algorithm().as_bytes());
+    plain.put_string(cert.key.bytes());
     Ok(Certificate {
-        key: cert.key,
+        key,
         fingerprint: host_key::fingerprint_sha256(&plain.into_bytes()),
         identity: CertIdentity {
             key_id: cert.key_id.to_string(),
@@ -221,10 +243,28 @@ pub(crate) fn verify(
     })
 }
 
+/// The certified key as check 1 leaves it: an Ed25519 key decoded and
+/// checked, a composite one still its 1,344 bytes (ADR-0100 §4).
+#[derive(Clone, Copy)]
+enum CertifiedKey<'a> {
+    Ed25519(VerifyingKey),
+    Composite(&'a [u8]),
+}
+
+impl CertifiedKey<'_> {
+    /// The key field's bytes.
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Ed25519(key) => key.as_bytes(),
+            Self::Composite(bytes) => bytes,
+        }
+    }
+}
+
 /// A certificate blob split into its fields (`draft-ietf-sshm-cert`
 /// §2.1.1, §2.1.4), with every structural rule of check 1 applied.
 struct Parsed<'a> {
-    key: VerifyingKey,
+    key: CertifiedKey<'a>,
     serial: u64,
     role: u32,
     key_id: &'a str,
@@ -247,18 +287,32 @@ impl<'a> Parsed<'a> {
             return None;
         }
         let mut r = Reader::new(blob);
-        if r.string(auth::KEY_ALGO_BOUND).ok()? != CERT_ALGORITHM.as_bytes() {
+        let cert_type = r.string(auth::KEY_ALGO_BOUND).ok()?;
+        let composite = if cert_type == CERT_ALGORITHM.as_bytes() {
+            false
+        } else if cert_type == COMPOSITE_CERT_ALGORITHM.as_bytes() {
+            true
+        } else {
             return None;
-        }
+        };
         if r.string(CERT_BLOB_BOUND).ok()?.len() < MIN_NONCE_LEN {
             return None;
         }
-        let key = VerifyingKey::from_bytes(r.string(32).ok()?.try_into().ok()?).ok()?;
-        // A small-order key accepts forged signatures under the
-        // non-strict check; refused like one in `authorized_keys`.
-        if key.is_weak() {
-            return None;
-        }
+        let key = if composite {
+            let bytes = r.string(composite::PUBLIC_LEN).ok()?;
+            if bytes.len() != composite::PUBLIC_LEN {
+                return None;
+            }
+            CertifiedKey::Composite(bytes)
+        } else {
+            let key = VerifyingKey::from_bytes(r.string(32).ok()?.try_into().ok()?).ok()?;
+            // A small-order key accepts forged signatures under the
+            // non-strict check; refused like one in `authorized_keys`.
+            if key.is_weak() {
+                return None;
+            }
+            CertifiedKey::Ed25519(key)
+        };
         let serial = r.uint64().ok()?;
         let role = r.uint32().ok()?;
         let key_id = std::str::from_utf8(r.string(CERT_BLOB_BOUND).ok()?).ok()?;
@@ -373,6 +427,10 @@ mod tests {
         SigningKey::from_bytes(&[8u8; 32])
     }
 
+    fn composite_user_key() -> composite::SigningKey {
+        composite::SigningKey::from_seeds(&[8; composite::SEEDS_LEN])
+    }
+
     fn plain_blob(key: &VerifyingKey) -> Vec<u8> {
         let mut w = Writer::new();
         w.put_string(b"ssh-ed25519");
@@ -394,6 +452,7 @@ mod tests {
     struct Spec {
         key_type: &'static [u8],
         nonce: Vec<u8>,
+        key: Vec<u8>,
         role: u32,
         key_id: Vec<u8>,
         principals: Vec<Vec<u8>>,
@@ -412,6 +471,7 @@ mod tests {
             Self {
                 key_type: CERT_ALGORITHM.as_bytes(),
                 nonce: vec![0x5a; 32],
+                key: user_key().verifying_key().as_bytes().to_vec(),
                 role: ROLE_USER,
                 key_id: b"alice@example".to_vec(),
                 principals: vec![b"alice".to_vec()],
@@ -428,6 +488,15 @@ mod tests {
     }
 
     impl Spec {
+        /// A composite certificate `verify` accepts (ADR-0100 §4).
+        fn composite() -> Self {
+            Self {
+                key_type: COMPOSITE_CERT_ALGORITHM.as_bytes(),
+                key: composite_user_key().public_key().to_vec(),
+                ..Self::default()
+            }
+        }
+
         fn blob(&self) -> Vec<u8> {
             let mut principals = Writer::new();
             for p in &self.principals {
@@ -436,7 +505,7 @@ mod tests {
             let mut w = Writer::new();
             w.put_string(self.key_type);
             w.put_string(&self.nonce);
-            w.put_string(user_key().verifying_key().as_bytes());
+            w.put_string(&self.key);
             w.put_uint64(0xfedc_ba98_7654_3210);
             w.put_uint32(self.role);
             w.put_string(&self.key_id);
@@ -479,7 +548,7 @@ mod tests {
     #[test]
     fn accepts_a_valid_certificate_and_reports_its_identity() {
         let cert = check(&Spec::default()).expect("accepted");
-        assert_eq!(cert.key, user_key().verifying_key());
+        assert!(matches!(cert.key, UserKey::Ed25519(k) if k == user_key().verifying_key()));
         let plain_fingerprint =
             host_key::fingerprint_sha256(&plain_blob(&user_key().verifying_key()));
         assert_eq!(cert.fingerprint, plain_fingerprint);
@@ -493,6 +562,111 @@ mod tests {
             }
         );
         assert!(cert.permit_pty);
+    }
+
+    /// ADR-0100 §4: the composite certificate passes the same checks,
+    /// and `authenticated_identity` is the certified key's plain blob.
+    #[test]
+    fn accepts_a_composite_certificate() {
+        let cert = check(&Spec::composite()).expect("accepted");
+        assert_eq!(cert.key.algorithm(), composite::ALGORITHM);
+        let mut plain = Writer::new();
+        plain.put_string(composite::ALGORITHM.as_bytes());
+        plain.put_string(composite_user_key().public_key());
+        assert_eq!(
+            cert.fingerprint,
+            host_key::fingerprint_sha256(&plain.into_bytes())
+        );
+        assert_eq!(cert.identity.principal, USER);
+        assert!(cert.permit_pty);
+        let signed = b"data the user signs";
+        let UserKey::Composite(key) = &cert.key else {
+            panic!("a composite key");
+        };
+        assert!(key.verify(signed, &composite_user_key().sign(signed).expect("sign")));
+    }
+
+    /// ADR-0100 §4: the composite certified key stays bytes until the CA
+    /// signature verifies. A key `from_bytes` refuses (here an Ed25519
+    /// half that is the identity point, which is weak) is reported by
+    /// the checks before decoding when they fail, and as malformed only
+    /// once they pass.
+    #[test]
+    fn a_composite_certified_key_is_decoded_only_after_the_ca_signature() {
+        let mut weak = composite_user_key().public_key().to_vec();
+        let half = weak.len() - 32;
+        weak[half..].fill(0);
+        weak[half] = 1;
+        let spec = |ca, sig_algorithm| Spec {
+            key: weak.clone(),
+            ca,
+            sig_algorithm,
+            ..Spec::composite()
+        };
+        assert_eq!(
+            check(&spec(9, b"ssh-mldsa44-ed25519")).unwrap_err(),
+            Refusal::UntrustedCa
+        );
+        assert_eq!(
+            check(&spec(CA, b"ssh-ed25519")).unwrap_err(),
+            Refusal::BadCaSignature
+        );
+        assert_eq!(
+            check(&spec(CA, b"ssh-mldsa44-ed25519")).unwrap_err(),
+            Refusal::Malformed
+        );
+    }
+
+    /// ADR-0100 §2: the certified key is exactly 1,344 bytes, and each
+    /// certificate type carries its own key.
+    #[test]
+    fn a_certified_key_of_the_wrong_length_or_type_is_refused() {
+        let key = composite_user_key().public_key().to_vec();
+        let refused = [
+            Spec {
+                key: key[..key.len() - 1].to_vec(),
+                ..Spec::composite()
+            },
+            Spec {
+                key: [key.as_slice(), &[0]].concat(),
+                ..Spec::composite()
+            },
+            Spec {
+                key: user_key().verifying_key().as_bytes().to_vec(),
+                ..Spec::composite()
+            },
+            Spec {
+                key,
+                ..Spec::default()
+            },
+        ];
+        for spec in &refused {
+            assert_eq!(check(spec).unwrap_err(), Refusal::Malformed);
+        }
+    }
+
+    /// ADR-0103 §1: `auth.succeeded`'s `user_key_algorithm` is the
+    /// certified key's algorithm, never the certificate's type, for a
+    /// certificate of each algorithm.
+    #[test]
+    fn a_certificate_authenticates_with_its_certified_key_s_algorithm() {
+        let keys = auth::AuthorizedKeys::none();
+        for (spec, algorithm) in [
+            (Spec::default(), auth::KEY_ALGORITHM),
+            (Spec::composite(), composite::ALGORITHM),
+        ] {
+            let spec = Spec {
+                valid_after: 0,
+                valid_before: u64::MAX,
+                ..spec
+            };
+            let cert_type = std::str::from_utf8(spec.key_type).expect("ascii");
+            let candidate =
+                auth::resolve(cert_type, &spec.blob(), USER, &keys, Some(&trusted(&[CA])))
+                    .expect("accepted");
+            assert_eq!(candidate.authenticated.key_algorithm, algorithm);
+            assert_eq!(candidate.key.algorithm(), algorithm);
+        }
     }
 
     #[test]
@@ -768,14 +942,15 @@ mod tests {
 
     #[test]
     fn every_truncation_is_refused() {
-        let blob = Spec::default().blob();
         let cas = trusted(&[CA]);
-        for len in 0..blob.len() {
-            assert_eq!(
-                verify(&blob[..len], &cas, USER, Some(NOW)).unwrap_err(),
-                Refusal::Malformed,
-                "length {len}"
-            );
+        for blob in [Spec::default().blob(), Spec::composite().blob()] {
+            for len in 0..blob.len() {
+                assert_eq!(
+                    verify(&blob[..len], &cas, USER, Some(NOW)).unwrap_err(),
+                    Refusal::Malformed,
+                    "length {len}"
+                );
+            }
         }
     }
 

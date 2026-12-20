@@ -426,10 +426,10 @@ mod tests {
             ),
             (
                 in_connection(
-                    || tracing::info!(target: "audit", authenticated_identity = %fingerprint, auth_method = "publickey", "auth.succeeded"),
+                    || tracing::info!(target: "audit", authenticated_identity = %fingerprint, auth_method = "publickey", user_key_algorithm = "ssh-mldsa44-ed25519", "auth.succeeded"),
                 ),
                 format!(
-                    r#"{HEAD},"level":"INFO","event":"auth.succeeded","peer_addr":"192.0.2.7:50022","authenticated_identity":"{fingerprint}","auth_method":"publickey"}}"#
+                    r#"{HEAD},"level":"INFO","event":"auth.succeeded","peer_addr":"192.0.2.7:50022","authenticated_identity":"{fingerprint}","auth_method":"publickey","user_key_algorithm":"ssh-mldsa44-ed25519"}}"#
                 ),
             ),
             (

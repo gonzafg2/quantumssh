@@ -33,6 +33,9 @@ defects: re-keying in every channel state (#371) and a macOS volume that
 ignores ownership (ADR-0095, #370). `0.4.4` fixes the last findings of
 stage 1, one Low and eleven Informational, among them a session keyring
 of its own for the account-mode network server (ADR-0094, #391).
+On `main`, not released yet: composite `ssh-mldsa44-ed25519` user keys,
+bare and certified, beside `ssh-ed25519` for a window (RFC-0025,
+ADR-0100 to ADR-0104).
 Continuous
 fuzzing of every pre-authentication parser landed in #272
 ([ADR-0060](docs/adr/0060-continuous-fuzzing-cargo-fuzz-on-the-pinned-stable-toolchain.md)). Phase 0 (foundation: manifesto, governance, threat

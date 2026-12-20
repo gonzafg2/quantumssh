@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use quantumssh_core::account::{self, AccountRecord, ResolveError};
-use quantumssh_core::auth::{AccountKeys, AccountMode, AuthorizedKeys};
+use quantumssh_core::auth::{AccountKeys, AccountMode, AuthorizedKeys, KeyReuse};
 use quantumssh_core::launcher::{self, Malformed, Reply};
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags};
 use tracing::warn;
@@ -188,16 +188,22 @@ fn unresolved(e: &ResolveError) -> String {
 /// The network server's credentials in account mode: every account's key
 /// file, and the read of `/etc/passwd` and `/etc/group` (RFC-0019 §4, §5).
 /// An account whose file holds no key, with no CA set, leaves a
-/// diagnostic record (ADR-0070 §4).
+/// diagnostic record (ADR-0070 §4), and so does one whose file holds
+/// `ssh-ed25519` keys (ADR-0100 §5). `refuse_ed25519` is
+/// `auth.refuse_ed25519_user_keys` (ADR-0102), and each file's keys join
+/// ADR-0101's check in `reuse`, in the listing's order.
 ///
 /// # Errors
 ///
 /// The class and detail of a `server.config_error` record (ADR-0070 §3):
 /// a key file that fails `StrictModes` gives the check's class, and one
-/// that cannot be loaded `invalid_authorized_keys`.
+/// that cannot be loaded, or shares a component key (ADR-0101),
+/// `invalid_authorized_keys`.
 pub fn credentials(
     entries: &[AccountEntry],
     ca_set: bool,
+    refuse_ed25519: bool,
+    reuse: &mut KeyReuse,
 ) -> Result<AccountMode, (&'static str, String)> {
     let mut keys = AccountKeys::default();
     for (i, entry) in entries.iter().enumerate() {
@@ -208,12 +214,17 @@ pub fn credentials(
                 // not replace it (ADR-0066 §2).
                 let canon = check_trusted_file(Path::new(path), TrustedClass::Input)
                     .map_err(|e| (e.class(), e.detail().to_string()))?;
-                AuthorizedKeys::load_account(&canon).map_err(|e| {
+                let loaded = AuthorizedKeys::load_account(&canon, refuse_ed25519).map_err(|e| {
                     (
                         "invalid_authorized_keys",
                         format!("account #{} ({:?}): {path}: {e}", i + 1, entry.name),
                     )
-                })?
+                })?;
+                crate::note_ed25519_keys(path, &loaded);
+                reuse
+                    .user_keys(path, &loaded)
+                    .map_err(|detail| ("invalid_authorized_keys", detail))?;
+                loaded
             }
             None => AuthorizedKeys::none(),
         };
@@ -239,6 +250,7 @@ pub fn credentials(
 mod tests {
     use super::*;
     use crate::config::tests::{set_mode, tree};
+    use quantumssh_core::host_key::HostKey;
 
     const KEY: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIgx3tfM3IhZf20AEk/QIpQ+oLzvZVrZvIEFxpAdfXCE test\n";
@@ -258,9 +270,10 @@ mod tests {
         let keys = root.join("alice");
         std::fs::write(&keys, KEY).expect("write the key file");
         set_mode(&keys, 0o600);
-        assert!(credentials(&listing(&keys), false).is_ok());
+        let reuse = || KeyReuse::new(&HostKey::from_seeds(&[1; 64]));
+        assert!(credentials(&listing(&keys), false, false, &mut reuse()).is_ok());
         set_mode(&keys, 0o620);
-        let Err((class, detail)) = credentials(&listing(&keys), false) else {
+        let Err((class, detail)) = credentials(&listing(&keys), false, false, &mut reuse()) else {
             panic!("a group-writable key file was loaded");
         };
         assert_eq!(class, "insecure_permissions", "{detail}");

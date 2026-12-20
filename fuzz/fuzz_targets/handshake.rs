@@ -31,6 +31,6 @@ fuzz_target!(|data: &[u8]| {
         let Ok(newkeys) = hybrid.run_hybrid(&HOST_KEY).await else {
             return;
         };
-        let _ = newkeys.exchange_newkeys().await;
+        let _ = newkeys.exchange_newkeys(false).await;
     });
 });

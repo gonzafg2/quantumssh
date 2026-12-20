@@ -12,6 +12,51 @@ which dates the publication.
 
 ## [Unreleased]
 
+### Added
+
+- Composite post-quantum user keys: `ssh-mldsa44-ed25519`, bare in
+  `authorized_keys` or an account's key file, and in an
+  `ssh-mldsa44-ed25519-cert` certificate
+  ([RFC-0025](docs/rfcs/0025-post-quantum-user-keys.md),
+  [ADR-0100](docs/adr/0100-accept-ssh-mldsa44-ed25519-user-keys-and-certificates.md),
+  #429).
+  - A signature is valid only when its ML-DSA-44 and its Ed25519 halves
+    both verify, as the host key's are. `server-sig-algs` is
+    `ssh-mldsa44-ed25519,ssh-ed25519`.
+  - A request's names must agree with its key and signature, and its
+    fields have exact bounds for the composite, checked before any
+    cryptographic work. A certified composite key is decoded only after
+    the CA signature verifies.
+  - `ssh-ed25519` keys and certificates stay accepted for a window. It
+    opens in the first release that includes this change and closes no
+    sooner than 90 days and no later than twelve months after it
+    ([ADR-0104](docs/adr/0104-the-user-key-window-opens-after-0.5.0.md)
+    §2). At startup the server warns about each key file that still
+    holds `ssh-ed25519` keys, with their count.
+  - `docs/deployment.md` explains how to move a server's users, and why
+    a client needs `IdentitiesOnly` to reach the composite key past the
+    keys of its agent.
+- `[auth] refuse_ed25519_user_keys`. With `true`, every `ssh-ed25519`
+  user key and certificate is refused, a key file with an `ssh-ed25519`
+  line stops the server at startup, and `server-sig-algs` names the
+  composite alone
+  ([ADR-0102](docs/adr/0102-the-auth-refuse-ed25519-user-keys-switch.md)).
+- `auth.succeeded` carries `user_key_algorithm`: the user key's
+  algorithm, or the certified key's for a certificate
+  ([ADR-0103](docs/adr/0103-user-key-algorithm-on-auth-succeeded.md)).
+  The field is additive under RFC-0014.
+
+### Changed
+
+- The server does not start when two different loaded keys share a
+  component key, or when one key is listed in two roles among user key,
+  CA key and host key. The error, `invalid_authorized_keys`, names both
+  places and the component
+  ([ADR-0101](docs/adr/0101-refuse-to-start-when-two-loaded-keys-share-a-component-key.md)).
+  An existing deployment fails this way only if its host key is also a
+  CA key or shares a half with one, or if an `ssh-ed25519` user key is
+  the Ed25519 half of its host key or of a CA key.
+
 ## [0.4.4] - 2026-12-06
 
 It ships the fixes of the last findings of stage 1 of the Phase-3

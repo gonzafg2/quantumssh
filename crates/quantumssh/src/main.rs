@@ -14,14 +14,14 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use quantumssh_core::admission::Limits;
-use quantumssh_core::auth::{AuthError, AuthorizedKeys, Credentials};
+use quantumssh_core::auth::{AuthError, AuthorizedKeys, Credentials, KeyReuse};
 use quantumssh_core::cert::TrustedUserCaKeys;
 use quantumssh_core::host_key::HostKey;
 use quantumssh_core::server::{Config, Server};
 use quantumssh_core::transport::RekeyThresholds;
 use tokio::sync::broadcast;
 use tokio::time::Instant;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
@@ -71,7 +71,8 @@ OPTIONS:
                                   mldsa44-ed25519 from OpenSSH 10.6 or
                                   later). Required (flag or
                                   [server].host_key).
-    --authorized-keys <PATH>      authorized_keys file (one ssh-ed25519
+    --authorized-keys <PATH>      authorized_keys file (one
+                                  ssh-mldsa44-ed25519 or ssh-ed25519
                                   key per line). Required (flag or
                                   [auth].authorized_keys).
     --handshake-timeout <SECS>    Budget from TCP accept to handshake
@@ -188,6 +189,8 @@ struct Resolved {
     authorized_keys_path: Option<String>,
     /// ADR-0050 §3 — config-file-only.
     trusted_user_ca_keys_path: Option<String>,
+    /// ADR-0102 — config-file-only.
+    refuse_ed25519_user_keys: bool,
     handshake_timeout: Duration,
     log_format: LogFormat,
     /// ADR-0028 admission knobs — config-file-only (RFC-0010:
@@ -308,6 +311,9 @@ fn resolve(
         host_key_path,
         authorized_keys_path,
         trusted_user_ca_keys_path: file.and_then(|f| f.auth.trusted_user_ca_keys.clone()),
+        refuse_ed25519_user_keys: file
+            .and_then(|f| f.auth.refuse_ed25519_user_keys)
+            .unwrap_or(false),
         handshake_timeout,
         log_format,
         limits,
@@ -485,7 +491,7 @@ fn read_host_key(path: &Path) -> std::io::Result<Zeroizing<String>> {
 fn load_key_file<T>(
     path: &str,
     name: &str,
-    load: fn(&Path) -> Result<T, AuthError>,
+    load: impl FnOnce(&Path) -> Result<T, AuthError>,
     config_file: &str,
 ) -> Option<Arc<T>> {
     // Same canonical-read rule as the host key.
@@ -506,6 +512,20 @@ fn load_key_file<T>(
             );
             None
         }
+    }
+}
+
+/// ADR-0100 §5: during the window, a diagnostic for each key file that
+/// still holds `ssh-ed25519` keys, with their number. Diagnostics are
+/// outside RFC-0014's contract.
+fn note_ed25519_keys(file: &str, keys: &AuthorizedKeys) {
+    let count = keys.ed25519_count();
+    if count > 0 {
+        warn!(
+            file,
+            ed25519_keys = count,
+            "key file holds ssh-ed25519 user keys"
+        );
     }
 }
 
@@ -770,9 +790,17 @@ async fn run(
     let Some(host_key) = load_host_key(&host_key_path, &config_file) else {
         return ExitCode::FAILURE;
     };
+    let refuse_ed25519 = resolved.refuse_ed25519_user_keys;
+    // ADR-0101: every key loaded at startup, in load order.
+    let mut reuse = KeyReuse::new(&host_key);
     let credentials = if let Some(entries) = &resolved.accounts {
         #[cfg(target_os = "linux")]
-        match account_mode::credentials(entries, resolved.trusted_user_ca_keys_path.is_some()) {
+        match account_mode::credentials(
+            entries,
+            resolved.trusted_user_ca_keys_path.is_some(),
+            refuse_ed25519,
+            &mut reuse,
+        ) {
             Ok(mode) => Credentials::Accounts(Arc::new(mode)),
             Err((class, detail)) => {
                 config_error(class, &detail, &config_file);
@@ -801,11 +829,16 @@ async fn run(
         let Some(authorized_keys) = load_key_file(
             &authorized_keys_path,
             "authorized_keys",
-            AuthorizedKeys::load,
+            |path| AuthorizedKeys::load(path, refuse_ed25519),
             &config_file,
         ) else {
             return ExitCode::FAILURE;
         };
+        note_ed25519_keys(&authorized_keys_path, &authorized_keys);
+        if let Err(detail) = reuse.user_keys(&authorized_keys_path, &authorized_keys) {
+            config_error("invalid_authorized_keys", &detail, &config_file);
+            return ExitCode::FAILURE;
+        }
         Credentials::Service(authorized_keys)
     };
     let trusted_user_ca_keys = match resolved.trusted_user_ca_keys_path {
@@ -819,6 +852,10 @@ async fn run(
             ) else {
                 return ExitCode::FAILURE;
             };
+            if let Err(detail) = reuse.ca_keys(&path, &cas) {
+                config_error("invalid_authorized_keys", &detail, &config_file);
+                return ExitCode::FAILURE;
+            }
             Some(cas)
         }
     };
@@ -853,6 +890,7 @@ async fn run(
         host_key,
         credentials,
         trusted_user_ca_keys,
+        refuse_ed25519_user_keys: refuse_ed25519,
         // ADR-0026 BSI defaults (1 GiB / 1 h); the re-key completion budget
         // mirrors the handshake budget.
         rekey: RekeyThresholds::bsi_defaults(resolved.handshake_timeout),
@@ -1074,6 +1112,42 @@ mod tests {
             .lines()
             .map(str::to_string)
             .collect()
+    }
+
+    /// ADR-0100 §5: the diagnostic names the file and counts its
+    /// `ssh-ed25519` keys, and a file without one leaves none.
+    #[test]
+    fn the_startup_diagnostic_counts_a_file_s_ed25519_keys() {
+        const ED25519: &str =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIgx3tfM3IhZf20AEk/QIpQ+oLzvZVrZvIEFxpAdfXCE a\n";
+        const ED25519_2: &str =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1Ea b\n";
+        let composite = format!(
+            "ssh-mldsa44-ed25519 {} c\n",
+            quantumssh_core::host_key::base64_encode_nopad(
+                &HostKey::from_seeds(&[5; 64]).public_key_blob()
+            )
+        );
+        let load = |name: &str, content: &str| {
+            let path = std::env::temp_dir().join(format!(
+                "quantumssh-test-diagnostic-{name}-{}",
+                std::process::id()
+            ));
+            std::fs::write(&path, content).expect("write the key file");
+            let keys = AuthorizedKeys::load(&path, false).expect("load");
+            let _ = std::fs::remove_file(&path);
+            keys
+        };
+        let mixed = load("mixed", &format!("{ED25519}{composite}{ED25519_2}"));
+        let lines = json_lines("info", || note_ed25519_keys("/k/alice", &mixed));
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains(r#""level":"WARN""#), "{}", lines[0]);
+        assert!(lines[0].contains(r#""file":"/k/alice""#), "{}", lines[0]);
+        assert!(lines[0].contains(r#""ed25519_keys":2"#), "{}", lines[0]);
+
+        let composite_only = load("composite", &composite);
+        let lines = json_lines("info", || note_ed25519_keys("/k/bob", &composite_only));
+        assert_eq!(lines, Vec::<String>::new());
     }
 
     /// ADR-0024: every event inherits `peer_addr` from its `connection`
