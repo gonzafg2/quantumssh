@@ -1,6 +1,6 @@
 # ADR 0089: A Claude model proposes the stage 1 verdicts, and the maintainer decides them
 
-- **Status:** Accepted
+- **Status:** Accepted; [ADR-0110](0110-a-pass-of-stage-1-reviews-the-areas-changed-since-the-last-pass.md) uses it again at every pass after the first, on the most capable Claude model when the triage starts
 - **Date:** 2026-12-05 (accepted with [#377](https://github.com/gonzafg2/quantumssh/pull/377), which published the proposals, their comparison and the report; drafted 2026-12-04)
 - **Deciders:** Project lead
 - **Related:**

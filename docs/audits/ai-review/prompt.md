@@ -2,7 +2,7 @@
 
 You are reviewing QuantumSSH for security defects. QuantumSSH is an SSH
 server written in Rust. The working directory is a clone of the
-repository at the commit named in the scope below.
+repository at commit `{{COMMIT}}`, which the scope below names.
 
 ## What to do
 
@@ -25,6 +25,11 @@ repository at the commit named in the scope below.
   that changes anything. Do not build, test or run the code.
 - Do not browse the web or fetch anything from the network.
 - Review the tree as checked out. Do not check out another commit.
+- Do not read anything under `docs/audits/`, or the output of any
+  earlier review of QuantumSSH, wherever it is: in the tree, in git's
+  history or objects, or outside the working directory. The working
+  directory leaves `docs/audits/` out, and the scope you need follows
+  this prompt.
 - A claim in the documents is not evidence. Check it against the code.
 - Do not report:
   - style, naming or formatting;
