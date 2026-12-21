@@ -57,6 +57,15 @@ which dates the publication.
   CA key or shares a half with one, or if an `ssh-ed25519` user key is
   the Ed25519 half of its host key or of a CA key.
 
+### Fixed
+
+- The server now holds a re-key it started to its completion deadline
+  (ADR-0026) on every turn of a connection's loop. Before, the deadline
+  was looked at only when no packet was waiting, so a client that kept
+  sending channel data, window credit or EOF in place of its `KEXINIT`
+  could keep the re-key open past it (0.1.0 to 0.4.4). Only that
+  client's own connection was affected.
+
 ## [0.4.4] - 2026-12-06
 
 It ships the fixes of the last findings of stage 1 of the Phase-3
