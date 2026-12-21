@@ -1360,6 +1360,112 @@ async fn rekey_under_the_longest_handshake_budget() {
     rekey_roundtrip_with("chacha20-poly1305@openssh.com", rekey).await;
 }
 
+const REKEY_DEADLINE: Duration = Duration::from_millis(200);
+
+/// A session whose re-key must complete within [`REKEY_DEADLINE`], with
+/// its channel open. The next packet the client sends is the command.
+async fn session_with_rekey_deadline() -> (tokio::net::TcpStream, SealedClient, u32) {
+    let mut rekey = test_rekey(4096);
+    rekey.completion_deadline = REKEY_DEADLINE;
+    let (addr, host_key) = start_server_rekey(Duration::from_secs(30), rekey).await;
+    let (mut stream, mut client, _sid, _server_id) =
+        authenticate_full(addr, &host_key, "chacha20-poly1305@openssh.com").await;
+    client.write_sealed(&mut stream, &channel_open(0)).await;
+    let chan = expect_open_confirmation(&mut client, &mut stream).await;
+    (stream, client, chan)
+}
+
+/// Runs a command whose output crosses the byte threshold, and reads up to
+/// the server's KEXINIT, which the caller never answers.
+async fn until_server_kexinit(
+    stream: &mut tokio::net::TcpStream,
+    client: &mut SealedClient,
+    chan: u32,
+) {
+    client
+        .write_sealed(stream, &channel_exec(chan, b"head -c 20000 /dev/zero"))
+        .await;
+    while client.read_sealed(stream).await.first() != Some(&kex::SSH_MSG_KEXINIT) {}
+}
+
+/// Asserts that the server's next packet is the DISCONNECT of a re-key
+/// that missed its deadline (ADR-0026), and that it came well within a
+/// second of `kexinit_at`.
+async fn expect_rekey_timeout(
+    client: &mut SealedClient,
+    stream: &mut (impl tokio::io::AsyncRead + Unpin),
+    kexinit_at: tokio::time::Instant,
+) {
+    let mut length = [0u8; 4];
+    timeout(TEST_BUDGET, stream.read_exact(&mut length))
+        .await
+        .expect("the server gives up on the re-key within the budget")
+        .expect("read the DISCONNECT's length");
+    let mut body = vec![0u8; client.rx.body_len(client.seq_rx, length).unwrap()];
+    timeout(TEST_BUDGET, stream.read_exact(&mut body))
+        .await
+        .expect("DISCONNECT body within the budget")
+        .expect("read the DISCONNECT's body");
+    let elapsed = kexinit_at.elapsed();
+    let disconnect = client.rx.open(client.seq_rx, length, &mut body).unwrap();
+    let mut r = Reader::new(&disconnect);
+    assert_eq!(r.byte().unwrap(), kex::SSH_MSG_DISCONNECT);
+    assert_eq!(r.uint32().unwrap(), kex::DISCONNECT_KEY_EXCHANGE_FAILED);
+    assert_eq!(r.string(64).unwrap(), b"rekey-timeout");
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "the {REKEY_DEADLINE:?} deadline fired only after {elapsed:?}"
+    );
+}
+
+#[tokio::test]
+async fn unanswered_rekey_is_disconnected_at_its_deadline() {
+    let (mut stream, mut client, chan) = session_with_rekey_deadline().await;
+    until_server_kexinit(&mut stream, &mut client, chan).await;
+    let kexinit_at = tokio::time::Instant::now();
+    expect_rekey_timeout(&mut client, &mut stream, kexinit_at).await;
+}
+
+#[tokio::test]
+async fn flood_during_unanswered_rekey_does_not_outlast_its_deadline() {
+    // While the server waits for the client's KEXINIT it handles channel
+    // data, window credit and EOF at once (RFC 4253 §9). A client that
+    // keeps the socket readable with them, here WINDOW_ADJUST of 0 sealed
+    // ahead and written in large chunks, must still be disconnected at the
+    // deadline. Handling a packet takes the server longer than sealing it
+    // takes the client, so a flood sealed for two seconds outlasts the
+    // one-second bound. On Linux the server's receive queue empties within
+    // the deadline even under this flood, so the test catches a regression
+    // on macOS only.
+    let (mut stream, mut client, chan) = session_with_rekey_deadline().await;
+    let credit = window_adjust(chan, 0);
+    let mut seq = client.seq_tx + 1; // the command takes `seq_tx`
+    let mut chunks: Vec<Vec<u8>> = Vec::new();
+    let sealing = tokio::time::Instant::now();
+    while sealing.elapsed() < Duration::from_secs(2) && chunks.len() < 128 {
+        let mut chunk = Vec::with_capacity(1 << 20);
+        while chunk.len() < 1 << 20 {
+            chunk.extend_from_slice(&client.tx.seal(seq, &credit).unwrap());
+            seq += 1;
+        }
+        chunks.push(chunk);
+    }
+
+    until_server_kexinit(&mut stream, &mut client, chan).await;
+    let kexinit_at = tokio::time::Instant::now();
+    let (mut rd, mut wr) = stream.into_split();
+    let flood = tokio::spawn(async move {
+        for chunk in &chunks {
+            if wr.write_all(chunk).await.is_err() {
+                break;
+            }
+        }
+        wr
+    });
+    expect_rekey_timeout(&mut client, &mut rd, kexinit_at).await;
+    flood.abort();
+}
+
 #[tokio::test]
 async fn byte_threshold_triggers_server_rekey() {
     // A low byte threshold makes the server initiate a re-key mid-stream.

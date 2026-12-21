@@ -398,6 +398,12 @@ where
             d.pending_out.is_none() && d.state.may_emit_output() && !session.rekey_active();
         let consumed_active = !d.consumed_closed;
         let rekey_deadline = session.rekey_deadline();
+        // The timer arm below runs only when no arm before it is ready: a
+        // peer that keeps the socket readable during the re-key would keep
+        // it from ever running. Checked on every turn instead (ADR-0026).
+        if rekey_deadline.is_some_and(|at| Instant::now() >= at) {
+            return Err(session.rekey_timeout().await);
+        }
         // Only arm the idle interval-trigger in states where `begin_rekey`
         // could actually fire, the same test as (D); otherwise a past wake
         // instant would re-arm every iteration and busy-spin (the timer
